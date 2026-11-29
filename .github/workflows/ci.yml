@@ -23,3 +23,31 @@ jobs:
         working-directory: frontend
       - run: npx ng build
         working-directory: frontend
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27017/pandakids
+      ADMIN_PASSWORD: ci-admin-password-123456
+      PORT: "4000"
+      LOG_LEVEL: warn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npx ng build
+        working-directory: frontend
+      - run: npm ci && npm run seed
+        working-directory: backend
+      - name: Start the server
+        working-directory: backend
+        run: |
+          FRONTEND_DIST=$GITHUB_WORKSPACE/frontend/dist/frontend/browser nohup npx tsx src/index.ts > /tmp/server.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf localhost:4000/healthz && break; sleep 1; done
+      - run: npm ci && npx playwright install --with-deps chromium && npm test
+        working-directory: e2e
+      - if: failure()
+        run: tail -50 /tmp/server.log

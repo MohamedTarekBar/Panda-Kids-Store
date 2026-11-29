@@ -33,8 +33,9 @@ because the seed rewrites settings on every boot.
 Without Docker:
 
 ```bash
-cd backend && npm ci && npm run demo      # in-memory MongoDB, seeded, :4000
-cd frontend && npm ci && npm start        # ng serve with an /api proxy, :4200
+# needs a MongoDB on 127.0.0.1:27017 (e.g. `docker run -p 27017:27017 mongo:7`)
+cd backend && npm ci && npm run seed && npm run dev      # API on :4000
+cd frontend && npm ci && npm start                       # ng serve with an /api proxy, :4200
 ```
 
 Owner login on the admin console (`/admin`): username `admin`, password = `ADMIN_PASSWORD`. Change it after first sign-in.
@@ -106,6 +107,9 @@ cd backend && npm test      # 30 tests
 - Contract tests: public API shapes, anti-scrape, checkout (COD, order code `P-YYYYMMDD-XXXX`, 22-char track token), validation.
 - Admin tests: owner-only access, affiliates and payouts, vendor commission math, expenses, CSV exports, import safety, OpenAPI, headers.
 - Migration tests and a backup/restore round trip.
+- End-to-end (Playwright, iPhone viewport, `e2e/`): storefront RTL render, all main routes without script errors, product page,
+  API checks, admin login rejection, and a synthetic COD order placed and tracked. Run: `cd e2e && npm ci && npx playwright install chromium && npm test`
+  against a running server (`BASE_URL`, default http://localhost:4000). CI runs it on every push.
 
 ## Business rules carried over from live
 
@@ -122,7 +126,7 @@ cd backend && npm test      # 30 tests
 - Google sign-in needs the deployed origin added in Google Cloud; email codes on the demo reach only the owner's address
   (no verified sending domain in Resend).
 - Demo-customer orders are simulated by design (same as live).
-- Not done yet: Playwright end-to-end suite, Content-Security-Policy, a dedicated accessibility audit, off-site backup storage,
+- Not done yet: Content-Security-Policy, a dedicated accessibility audit, off-site backup storage,
   a custom domain (the demo runs on onrender.com), GitHub Pages hosting (the app uses root-absolute URLs, so it needs a root-path host).
 - Telegram "pull" is disabled, as on live (the bot only sends order notifications).
 
