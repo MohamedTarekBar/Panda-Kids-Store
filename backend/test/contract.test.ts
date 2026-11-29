@@ -8,6 +8,12 @@ afterAll(async () => { await tearDown(ctx); });
 const get = (url: string, headers: Record<string, string> = { 'user-agent': UA }) => ctx.app.inject({ method: 'GET', url, headers });
 
 describe('public API contract (unversioned /api/*, same shapes as the live site)', () => {
+  it('301s /checkout to /cart like the live _redirects', async () => {
+    const r = await get('/checkout?x=1');
+    expect(r.statusCode).toBe(301);
+    expect(r.headers.location).toBe('/cart?x=1');
+  });
+
   it('health endpoint answers', async () => {
     const r = await get('/healthz');
     expect(r.statusCode).toBe(200);

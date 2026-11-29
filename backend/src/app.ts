@@ -170,6 +170,18 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     return payload;
   });
 
+  // Same 301s as the live store's public/_redirects (kept in sync with the deployed site).
+  const REDIRECTS: Record<string, string> = {
+    '/checkout': '/cart', '/checkout/': '/cart', '/product.html': '/product', '/shop.html': '/shop', '/cart.html': '/cart',
+    '/track.html': '/track', '/account.html': '/track', '/faq.html': '/faq', '/terms.html': '/terms', '/privacy.html': '/privacy',
+    '/returns.html': '/returns', '/size-guide.html': '/size-guide',
+  };
+  app.addHook('onRequest', async (req, reply) => {
+    const i = req.url.indexOf('?');
+    const to = REDIRECTS[i < 0 ? req.url : req.url.slice(0, i)];
+    if (to && (req.method === 'GET' || req.method === 'HEAD')) return reply.redirect(to + (i < 0 ? '' : req.url.slice(i)), 301);
+  });
+
   app.setErrorHandler((err: any, req: FastifyRequest, reply: FastifyReply) => {
     const status = err?.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
     if (status >= 500) {
