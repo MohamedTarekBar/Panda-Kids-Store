@@ -17,7 +17,8 @@ const S = (v: unknown, n: number) => String(v == null ? '' : v).replace(/[-<>]/
 export const DEL_REASONS = ['لم أعد أستخدم الحساب', 'مخاوف تتعلق بالخصوصية', 'أنشأت حسابًا آخر', 'أخرى'];
 export const DISPUTE_REASONS = ['المنتج لم يصل', 'المنتج تالف أو به عيب', 'المنتج مختلف عن الوصف', 'منتج ناقص من الطلب', 'مبلغ غير صحيح', 'أخرى'];
 
-const authEnabled = (env: any) => !!(env.GOOGLE_CLIENT_ID || (env.RESEND_API_KEY && env.OTP_EMAIL_FROM));
+const demoOn = (env: any) => !!(env.DEMO_EMAIL && env.DEMO_CODE);
+const authEnabled = (env: any) => !!(demoOn(env) || env.GOOGLE_CLIENT_ID || (env.RESEND_API_KEY && env.OTP_EMAIL_FROM));
 const loginRequired = (env: any) => env.LOGIN_REQUIRED === '1' && authEnabled(env);
 const isDemoEmail = (env: any, email: string) => !!(env.DEMO_EMAIL && env.DEMO_CODE && email === String(env.DEMO_EMAIL).toLowerCase());
 async function sameSecret(a: string, b: string) { return (await sha('cmp|' + a)) === (await sha('cmp|' + b)); }
@@ -28,7 +29,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
   app.get('/api/auth/config', async (_req, reply) => json(reply, {
     google_client_id: env.GOOGLE_CLIENT_ID || '',
     facebook_app_id: env.FB_APP_ID && env.FB_APP_SECRET ? env.FB_APP_ID : '',
-    email_login: mailConfigured(env),
+    email_login: mailConfigured(env) || demoOn(env),
     login_available: authEnabled(env),
     login_required: loginRequired(env),
   }, 200, { 'Cache-Control': 'public, max-age=60' }));
@@ -114,11 +115,11 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
 
   // POST /api/auth/email-send {email}
   app.post('/api/auth/email-send', async (req, reply) => {
-    if (!mailConfigured(env)) return json(reply, { error: 'not_configured' }, 503);
     const b: any = req.body || {};
     const email = String(b.email || '').trim().toLowerCase().slice(0, 120);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(reply, { error: 'invalid_email' }, 400);
     if (isDemoEmail(env, email)) return json(reply, { ok: true, expires_in: 300 });
+    if (!mailConfigured(env)) return json(reply, { error: 'not_configured' }, 503);
     if (await tooMany('em_ip', clientIp(req), 10, 3600)) return json(reply, { error: 'too_many' }, 429);
     if (await tooMany('em_cool', email, 1, 60)) return json(reply, { error: 'wait', retry_after: 60 }, 429);
     if (await tooMany('em_addr', email, 3, 600)) return json(reply, { error: 'too_many' }, 429);
