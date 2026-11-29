@@ -12,6 +12,7 @@ import { authCustRoutes } from './routes/authcust.js';
 import { payRoutes } from './routes/pay.js';
 import { adminRoutes } from './routes/admin/index.js';
 import { vendorRoutes } from './routes/vendor.js';
+import { buildSpec, collectRoutes, docsHtml } from './openapi.js';
 
 /**
  * Build the API. Every route keeps the live store's unversioned `/api/...`
@@ -86,6 +87,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     bodyLimit: 12 * 1024 * 1024,
   });
 
+  const routeList = collectRoutes(app);
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
 
   const allowedOrigins = new Set([config.storeUrl, ...config.corsOrigins]);
@@ -95,6 +97,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('X-Frame-Options', 'SAMEORIGIN');
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(self)');
     reply.header('Vary', 'Origin');
     if (config.isProduction) reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 
@@ -193,6 +196,9 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
   await payRoutes(app, config.liveEnv);
   await adminRoutes(app, config.liveEnv);
   await vendorRoutes(app, config.liveEnv);
+
+  app.get('/api/openapi.json', async (_req, reply) => reply.header('Cache-Control', 'no-cache').send(buildSpec(routeList, '1.0.0')));
+  app.get('/api/docs', async (_req, reply) => reply.type('text/html; charset=utf-8').send(docsHtml(buildSpec(routeList, '1.0.0'))));
 
   // Optionally serve the built Angular storefront from the same origin (single-container deploy).
   if (config.frontendDist) {

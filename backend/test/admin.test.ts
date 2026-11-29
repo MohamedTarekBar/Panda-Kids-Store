@@ -89,3 +89,20 @@ describe('product import safety', () => {
     expect((await call('POST', '/api/admin/telegram/pull', owner, {})).statusCode).toBe(410);
   });
 });
+
+describe('API docs', () => {
+  it('serves an OpenAPI document that lists the registered routes', async () => {
+    const r = await call('GET', '/api/openapi.json', { 'user-agent': UA });
+    expect(r.statusCode).toBe(200);
+    const spec = r.json();
+    expect(spec.openapi).toBe('3.0.3');
+    expect(spec.paths['/api/products']).toHaveProperty('get');
+    expect(spec.paths['/api/admin/vendors'].get.security).toBeTruthy();
+    expect((await call('GET', '/api/docs', { 'user-agent': UA })).headers['content-type']).toContain('text/html');
+  });
+  it('sets security headers', async () => {
+    const h = (await call('GET', '/healthz', { 'user-agent': UA })).headers;
+    expect(h['x-content-type-options']).toBe('nosniff');
+    expect(h['permissions-policy']).toBeTruthy();
+  });
+});
