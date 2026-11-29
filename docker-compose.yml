@@ -1,31 +1,36 @@
+# One image: Fastify API + built Angular storefront (same origin), plus MongoDB.
+#   cp backend/.env.example backend/.env   (set ADMIN_PASSWORD)
+#   docker compose up --build              -> http://localhost:4000
 services:
   mongo:
     image: mongo:7
     restart: unless-stopped
-    ports:
-      - "27017:27017"
     volumes:
       - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
 
-  backend:
-    build: ./backend
+  app:
+    build: .
     restart: unless-stopped
     env_file: ./backend/.env
     environment:
+      NODE_ENV: production
       MONGODB_URI: mongodb://mongo:27017/pandakids
-      STORE_URL: http://localhost:4200
+      SEED_ON_BOOT: "true"   # loads the demo catalogue once; set to "false" for a real store
     ports:
       - "4000:4000"
     depends_on:
-      - mongo
-
-  frontend:
-    build: ./frontend
-    restart: unless-stopped
-    ports:
-      - "4200:80"
-    depends_on:
-      - backend
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
 
 volumes:
   mongo-data:

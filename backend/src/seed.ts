@@ -41,6 +41,7 @@ const WIPE = [
   'social_users', 'otp_codes', 'affiliates', 'aff_clicks', 'aff_orders', 'aff_payouts',
   'blocked_customers', 'delivery_zones', 'cust_requests', 'activity_log', 'address_history',
   'crm_tasks', 'expenses', 'tg_log', 'push_subscriptions', 'vendor_suborders', 'vendor_settlements',
+  'expense_categories', 'sales_forecasts', 'monthly_closes', 'order_cost_snapshots',
 ];
 
 async function main() {
