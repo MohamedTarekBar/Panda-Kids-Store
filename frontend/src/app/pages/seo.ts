@@ -1,4 +1,5 @@
 import { repaintSelf } from '../lib/repaint';
+import { TrustHtmlPipe } from '../lib/trust';
 // SEO landing pages (About, ToysEgypt, LedSwords, GroupGames), ported 1:1 from the live store's src/pages/Seo.jsx.
 import { Component, Input, OnInit } from '@angular/core';
 import { NgFor } from '@angular/common';
@@ -12,17 +13,17 @@ const MORE_HTML = `<p style="margin-top:var(--sp-18);font-size:var(--fs-sm)"><a 
 @Component({
   selector: 'pk-seo-page',
   standalone: true,
-  imports: [NgFor],
+  imports: [NgFor, TrustHtmlPipe],
   template: `
   <main class="wrap" style="max-width:var(--size-640)">
     <div class="glass page-body" style="padding:var(--sp-22);margin-top:var(--sp-18)">
-      <div [innerHTML]="bodyHtml"></div>
+      <div [innerHTML]="bodyHtml | trustHtml"></div>
       <div *ngFor="let id of prodIds" style="display:flex;gap:var(--sp-12);align-items:flex-start;margin:var(--sp-12) 0">
         <a [href]="'/product/?id=' + id"><img [src]="IMG[id]" [alt]="SEO[id].t + ' من باندا كيدز مصر'" width="96" height="96" loading="lazy" style="width:96px;height:96px;object-fit:cover;border-radius:var(--r-12,12px)" /></a>
         <div><h3 style="margin:0 0 var(--sp-4)"><a [href]="'/product/?id=' + id" [style]="A">{{ SEO[id].t }}</a></h3><p style="margin:0;font-size:var(--fs-sm);color:var(--mute)">{{ SEO[id].d }}</p></div>
       </div>
-      <div [innerHTML]="tailHtml"></div>
-      <div [innerHTML]="moreHtml"></div>
+      <div [innerHTML]="tailHtml | trustHtml"></div>
+      <div [innerHTML]="moreHtml | trustHtml"></div>
     </div>
   </main>
   `,

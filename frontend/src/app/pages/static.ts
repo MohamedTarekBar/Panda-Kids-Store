@@ -1,4 +1,5 @@
 import { repaintSelf } from '../lib/repaint';
+import { TrustHtmlPipe } from '../lib/trust';
 // Static content pages (FAQ, Terms, Privacy, Returns, SizeGuide), ported 1:1 from the live store's src/pages/Static.jsx.
 import { Component, Input, OnInit } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
@@ -10,7 +11,8 @@ const onClick = (e: Event) => { const a = (e.target as HTMLElement).closest && (
 @Component({
   selector: 'pk-static',
   standalone: true,
-  template: `<main class="wrap" style="max-width:var(--size-640)" (click)="clk($event)"><div [innerHTML]="html"></div></main>`,
+  imports: [TrustHtmlPipe],
+  template: `<main class="wrap" style="max-width:var(--size-640)" (click)="clk($event)" [innerHTML]="html | trustHtml"></main>`,
 })
 export class StaticPage implements OnInit {
   private _rp = repaintSelf();
@@ -51,10 +53,10 @@ const GCOLS: [string, string][] = [['size', 'المقاس'], ['chest', 'الصد
 @Component({
   selector: 'pk-size-guide',
   standalone: true,
-  imports: [NgIf, NgFor],
+  imports: [NgIf, NgFor, TrustHtmlPipe],
   template: `
   <main class="wrap" style="max-width:var(--size-640)" (click)="clk($event)">
-    <div [innerHTML]="sgHtml"></div>
+    <div [innerHTML]="sgHtml | trustHtml"></div>
     <div *ngIf="list.length" class="glass" style="padding:var(--sp-20);margin-top:var(--sp-12)">
       <h2 style="font-size:var(--fs-md);margin-bottom:var(--sp-8)">أدلة مقاسات خاصة بموديلات معينة</h2>
       <div *ngFor="let x of list">
