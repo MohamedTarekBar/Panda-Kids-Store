@@ -86,6 +86,13 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     trustProxy: true,
     bodyLimit: 12 * 1024 * 1024,
   });
+  // The admin UI sends Content-Type: application/json on bodyless DELETE/POST calls. Accept an empty JSON body (like the live Workers runtime) and still 400 on malformed JSON.
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, raw, done) => {
+    const text = String(raw || '');
+    if (!text.trim()) return done(null, undefined);
+    try { done(null, JSON.parse(text)); } catch { const e: any = new Error('bad json'); e.statusCode = 400; done(e, undefined); }
+  });
+
 
   const routeList = collectRoutes(app);
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });

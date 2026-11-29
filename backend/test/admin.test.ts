@@ -106,3 +106,12 @@ describe('API docs', () => {
     expect(h['permissions-policy']).toBeTruthy();
   });
 });
+
+describe('bodyless requests with a JSON content type (what the admin UI sends)', () => {
+  it('deletes a coupon with an empty JSON body, and still rejects malformed JSON', async () => {
+    expect((await call('POST', '/api/admin/coupons', owner, { code: 'EMPTYBODY', kind: 'percent', value: 5 })).statusCode).toBe(201);
+    expect((await call('DELETE', '/api/admin/coupons?code=EMPTYBODY', owner)).statusCode).toBe(200);
+    const bad = await ctx.app.inject({ method: 'POST', url: '/api/admin/coupons', headers: owner, payload: '{nope' });
+    expect(bad.statusCode).toBe(400);
+  });
+});
