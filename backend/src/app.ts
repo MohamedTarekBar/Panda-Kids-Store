@@ -1,59 +1,213 @@
-import Fastify, { type FastifyInstance } from 'fastify';
-import cors from '@fastify/cors';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import multipart from '@fastify/multipart';
 import mongoose from 'mongoose';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Readable } from 'node:stream';
 import type { AppConfig } from './config.js';
-import { authRoutes } from './routes/auth.js';
-import { catalogRoutes } from './routes/catalog.js';
-import { checkoutRoutes } from './routes/checkout.js';
-import { webhookRoutes } from './routes/webhooks.js';
+import { ErrLog, nextId, nowUtc } from './models.js';
+import { tgNotify } from './lib/live.js';
+import { publicRoutes } from './routes/public.js';
+import { authCustRoutes } from './routes/authcust.js';
+import { payRoutes } from './routes/pay.js';
 import { adminRoutes } from './routes/admin.js';
+import { vendorRoutes } from './routes/vendor.js';
 
 /**
- * Build the API. All versioned routes live under /api/v1; the health probes
- * are unversioned so load balancers never depend on an API version.
+ * Build the API. Every route keeps the live store's unversioned `/api/...`
+ * contract (the storefront and the admin console call exactly these paths), so
+ * the edge middleware behaviour is reproduced here: same-origin only writes,
+ * the anti-scraping guard on public catalogue reads, a short cache on public
+ * reads that any admin write purges, and an error monitor that records
+ * server failures.
  */
+
+const PUBLIC_READS = /^\/api\/(products|categories|banners|search|img)(\/|$)/;
+const GOOD_BOT =
+  /googlebot|bingbot|bingpreview|facebookexternalhit|facebot|whatsapp|twitterbot|telegrambot|linkedinbot|slackbot|pinterest|applebot|duckduckbot|yandex|storeapp|google-inspectiontool|adsbot|mediapartners/i;
+const BAD_UA =
+  /python-requests|python-urllib|scrapy|aiohttp|httpx|go-http-client|libwww|curl\/|wget|java\/|apache-httpclient|node-fetch|axios|undici|headlesschrome|phantomjs|selenium|puppeteer|playwright|httrack|scrapingbee|apify|crawl4ai|colly|mechanize|jsoup|okhttp\/[0-9.]+ *$/i;
+
+/** Public reads that get the 15s/30s cache (same list as the live edge middleware). */
+const CACHEABLE = new Set(['/api/products', '/api/categories', '/api/banners', '/api/settings', '/api/shipping']);
+const CACHE_TTL_MS = 30_000;
+/** Successful writes that must not purge the public cache (admin dashboards etc). */
+const NO_PURGE = /^\/api\/admin\/(activity|tasks|login|staff|errors|events|leads|stream|dashboard|stats)/;
+
+const scraperHits = new Map<string, { t: number; n: number }>();
+const readCache = new Map<string, { at: number; body: unknown; status: number }>();
+
+const CONTENT_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.txt': 'text/plain; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.map': 'application/json; charset=utf-8',
+};
+
+export async function logError(kind: string, msg: string, url = '', ua = ''): Promise<void> {
+  try {
+    const text = String(msg || '').slice(0, 900);
+    const existing: any = await ErrLog.findOne({ kind, msg: text }).lean();
+    if (existing) await ErrLog.updateOne({ id: existing.id }, { $inc: { n: 1 }, $set: { last: nowUtc() } });
+    else await ErrLog.create({ id: await nextId('errors'), kind, msg: text, url: String(url).slice(0, 300), ua: String(ua).slice(0, 300), n: 1, first: nowUtc(), last: nowUtc() });
+    await tgNotify(`⚠️ ${kind}: ${text.slice(0, 300)}${url ? `\n${url}` : ''}`);
+  } catch {
+    /* never let the monitor break a request */
+  }
+}
+
+function sendJson(reply: FastifyReply, status: number, body: unknown) {
+  return reply.status(status).header('Cache-Control', 'no-store').send(body);
+}
+
 export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
   const app = Fastify({
     logger: {
       level: config.logLevel,
-      redact: { paths: ['req.headers.authorization', 'req.headers["x-signature"]'], censor: '[redacted]' },
+      redact: { paths: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-api-key"]'], censor: '[redacted]' },
     },
+    trustProxy: true,
+    bodyLimit: 12 * 1024 * 1024,
   });
 
-  app.decorateRequest('config');
-  app.addHook('onRequest', async (req) => {
-    req.config = config;
+  await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+
+  const allowedOrigins = new Set([config.storeUrl, ...config.corsOrigins]);
+
+  // Security headers + same-origin CORS lock-down, mirroring the live edge middleware.
+  app.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    reply.header('X-Frame-Options', 'SAMEORIGIN');
+    reply.header('Vary', 'Origin');
+    if (config.isProduction) reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+
+    const origin = req.headers.origin;
+    const sameOrigin = !origin || allowedOrigins.has(origin);
+    if (sameOrigin) {
+      if (origin) reply.header('Access-Control-Allow-Origin', origin);
+      reply.header('Access-Control-Allow-Credentials', 'true');
+    }
+    if (req.method === 'OPTIONS') {
+      return sendJson(reply.status(204), 204, null);
+    }
+    if (!sameOrigin) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(reply, 403, { error: 'forbidden_origin' });
+      return; // cross-origin reads are answered without an allow-origin header
+    }
+
+    // Anti-scraping for public catalogue reads (in-process counter, best effort).
+    if ((req.method === 'GET' || req.method === 'HEAD') && PUBLIC_READS.test(req.url.split('?')[0])) {
+      const ua = String(req.headers['user-agent'] || '');
+      if (!GOOD_BOT.test(ua)) {
+        if (!ua || ua.length < 12 || BAD_UA.test(ua)) return sendJson(reply, 403, { error: 'blocked' });
+        const p = req.url.split('?')[0];
+        if (!/^\/api\/img(\/|$)/.test(p)) {
+          const ip = req.ip || 'x';
+          const now = Date.now();
+          const e = scraperHits.get(ip);
+          if (!e || now - e.t > 60_000) {
+            scraperHits.set(ip, { t: now, n: 1 });
+            if (scraperHits.size > 5000) scraperHits.clear();
+          } else {
+            e.n++;
+            if (e.n > 150) return reply.status(429).header('Retry-After', '60').send({ error: 'rate_limited' });
+          }
+        }
+      }
+    }
   });
 
-  await app.register(cors, { origin: true });
-  await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024 } });
-
-  app.setErrorHandler((err: unknown, req, reply) => {
-    req.log.error(err);
-    const e = err as { statusCode?: number; message?: string };
-    const status = e.statusCode && e.statusCode >= 400 ? e.statusCode : 500;
-    void reply.code(status).send({ error: status === 500 ? 'internal_error' : e.message });
+  // Short-lived cache for public reads; purged by any admin/order write.
+  app.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
+    const url = req.url.split('?')[0];
+    if (req.method !== 'GET' || req.url.includes('?') || !CACHEABLE.has(url) || req.headers.authorization) return;
+    const hit = readCache.get(url);
+    if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+      reply.header('Cache-Control', 'public, max-age=15, s-maxage=30, stale-while-revalidate=60');
+      reply.header('X-LM-Cache', 'HIT');
+      return reply.status(hit.status).send(hit.body);
+    }
+  });
+  app.addHook('onSend', async (req: FastifyRequest, reply: FastifyReply, payload) => {
+    const url = req.url.split('?')[0];
+    if (req.method === 'GET' && CACHEABLE.has(url) && reply.statusCode === 200 && !req.headers.authorization) {
+      reply.header('Cache-Control', 'public, max-age=15, s-maxage=30, stale-while-revalidate=60');
+      if (!reply.getHeader('X-LM-Cache')) reply.header('X-LM-Cache', 'MISS');
+      if (typeof payload === 'string') {
+        try { readCache.set(url, { at: Date.now(), body: JSON.parse(payload), status: 200 }); } catch { /* non-JSON: not cached */ }
+      }
+    }
+    if (
+      req.method !== 'GET' && req.method !== 'HEAD' && reply.statusCode < 400 &&
+      !NO_PURGE.test(url) && (url.startsWith('/api/admin/') || url.startsWith('/api/vendor/') || url === '/api/orders')
+    ) {
+      readCache.clear();
+    }
+    return payload;
   });
 
-  // Liveness: the process is up.
+  app.setErrorHandler((err: any, req: FastifyRequest, reply: FastifyReply) => {
+    const status = err?.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
+    if (status >= 500) {
+      req.log.error(err);
+      void logError('server', err?.stack || err?.message || String(err), req.url.split('?')[0], String(req.headers['user-agent'] || ''));
+    }
+    return sendJson(reply, status, status >= 500 ? { ok: false, error: 'خطأ في السيرفر' } : { error: err?.message || 'request_failed' });
+  });
+
+  app.setNotFoundHandler((req: FastifyRequest, reply: FastifyReply) => {
+    if (req.url.startsWith('/api/')) return sendJson(reply, 404, { error: 'not_found' });
+    return sendJson(reply, 404, { error: 'not_found' });
+  });
+
+  // Liveness / readiness for containers and load balancers.
   app.get('/healthz', async () => ({ ok: true, service: 'panda-kids-store', time: new Date().toISOString() }));
-  // Readiness: the database is connected (1 = connected).
   app.get('/readyz', async (_req, reply) => {
-    const ready = mongoose.connection.readyState === 1;
-    return reply.code(ready ? 200 : 503).send({ ok: ready, db: mongoose.connection.readyState });
+    const db = mongoose.connection.readyState === 1;
+    return reply.status(db ? 200 : 503).send({ ok: db, db: mongoose.connection.readyState });
   });
 
-  await app.register(
-    async (api) => {
-      authRoutes(api);
-      catalogRoutes(api);
-      checkoutRoutes(api);
-      webhookRoutes(api);
-      adminRoutes(api);
-    },
-    { prefix: '/api/v1' },
-  );
+  await publicRoutes(app, config.liveEnv);
+  await authCustRoutes(app, config.liveEnv);
+  await payRoutes(app, config.liveEnv);
+  await adminRoutes(app, config.liveEnv);
+  await vendorRoutes(app, config.liveEnv);
+
+  // Optionally serve the built Angular storefront from the same origin (single-container deploy).
+  if (config.frontendDist) {
+    const root = path.resolve(config.frontendDist);
+    const indexHtml = path.join(root, 'index.html');
+    app.get('/*', async (req: FastifyRequest, reply: FastifyReply) => {
+      const urlPath = decodeURIComponent(req.url.split('?')[0]);
+      if (urlPath.startsWith('/api/')) return sendJson(reply, 404, { error: 'not_found' });
+      const target = path.normalize(path.join(root, urlPath));
+      if (!target.startsWith(root)) return sendJson(reply, 403, { error: 'forbidden' });
+      const file = fs.existsSync(target) && fs.statSync(target).isFile() ? target : indexHtml;
+      if (!fs.existsSync(file)) return sendJson(reply, 404, { error: 'frontend_not_built' });
+      const ext = path.extname(file).toLowerCase();
+      const immutable = /\/assets\//.test(file) || /-[A-Z0-9]{8}\.(js|css)$/.test(file);
+      reply.header('Content-Type', CONTENT_TYPES[ext] || 'application/octet-stream');
+      reply.header('Cache-Control', immutable ? 'public, max-age=31536000, immutable' : 'no-cache');
+      return reply.send(Readable.toWeb(fs.createReadStream(file)));
+    });
+  }
 
   return app;
 }

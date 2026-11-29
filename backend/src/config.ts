@@ -1,98 +1,116 @@
 import { z } from 'zod';
 
 /**
- * All configuration comes from the environment and is validated at boot.
- * The process refuses to start with invalid or (in production) insecure config.
+ * All configuration comes from the environment and is validated at boot, so a
+ * misconfigured deploy fails immediately instead of half-working in production.
+ *
+ * The variable names and defaults mirror the live store's Cloudflare Pages
+ * environment (functions/api/*.js read the same keys), so the port behaves the
+ * same when given the same values.
  */
-/** z.coerce.boolean() treats the string "false" as true; parse env booleans explicitly. */
 const envBoolean = (fallback: boolean) =>
-  z.preprocess(
-    (v) => (v === 'false' || v === '0' ? false : v === 'true' || v === '1' || v === undefined ? true : v),
-    z.boolean(),
-  ).default(fallback);
+  z
+    .preprocess((v) => (v === undefined || v === '' ? undefined : v === 'true' || v === '1'), z.boolean())
+    .default(fallback);
+
+const DEV_ADMIN_PASSWORD = 'dev-admin-password';
 
 const envSchema = z
   .object({
-    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-    STORE_URL: z.string().url().default('http://localhost:4200'),
-    MONGODB_URI: z.string().min(1).default('mongodb://localhost:27017/pandakids'),
-    JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters').default('dev-only-secret-0123456789'),
-    JWT_EXPIRES_IN: z.string().default('30d'),
-    STORE_NAME: z.string().default('Panda Kids Store'),
-    SHIPPING_FEE_EGP: z.coerce.number().min(0).default(50),
-    SUPPORT_PHONE: z.string().default('01550506075'),
-    PAYMENT_WEBHOOK_SECRET: z.string().min(8).default('dev-webhook-secret'),
-    FAWRY_SERVICE_CODE: z.string().default('788'),
-    FAWRY_MIN_TOTAL_EGP: z.coerce.number().min(0).default(50),
-    VALU_MIN_TOTAL_EGP: z.coerce.number().min(0).default(50),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    MONGODB_URI: z.string().min(1).default('mongodb://127.0.0.1:27017/pandakids'),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+    /** Apply pending migrations at boot (safe: migrations are idempotent). */
+    MIGRATE_ON_BOOT: envBoolean(true),
+    /** Absolute path to the built Angular app; when set the API also serves the storefront. */
+    FRONTEND_DIST: z.string().default(''),
+    /** Public origin of the store, used for OAuth redirects and the CORS allow-list. */
+    STORE_URL: z.string().default('https://www.pandakids.store'),
+    /** Extra allowed origins, comma separated (normally empty: the store is same-origin). */
+    CORS_ORIGINS: z.string().default(''),
+
+    // --- storefront behaviour (same keys as the live Pages env) ---
+    /** Signs staff and customer tokens; also the fallback admin login password. */
+    ADMIN_PASSWORD: z.string().min(8).default(DEV_ADMIN_PASSWORD),
+    SHIPPING_FEE: z.string().default('0'),
+    MAX_ORDER_VALUE: z.string().default('20000'),
+    REVIEW_ORDER_VALUE: z.string().default('5000'),
+    /** '1' = customers must sign in before checkout (live: off). */
+    LOGIN_REQUIRED: z.string().default('0'),
+    DEMO_EMAIL: z.string().default(''),
+    DEMO_CODE: z.string().default(''),
+
+    // --- integrations: all optional, each feature stays inert without its keys ---
+    GOOGLE_CLIENT_ID: z.string().default(''),
+    FB_APP_ID: z.string().default(''),
+    FB_APP_SECRET: z.string().default(''),
+    RESEND_API_KEY: z.string().default(''),
+    OTP_EMAIL_FROM: z.string().default(''),
+    WA_ACCESS_TOKEN: z.string().default(''),
+    WA_PHONE_NUMBER_ID: z.string().default(''),
+    WA_TEMPLATE_NAME: z.string().default(''),
+    WA_TEMPLATE_LANG: z.string().default('ar'),
+    XPAY_SECRET_KEY: z.string().default(''),
+    XPAY_WEBHOOK_SECRET: z.string().default(''),
     TELEGRAM_BOT_TOKEN: z.string().default(''),
     TELEGRAM_CHAT_ID: z.string().default(''),
-    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
-    /** Run pending migrations automatically at boot (default true). */
-    MIGRATE_ON_BOOT: envBoolean(true),
-    SEED_ADMIN_PHONE: z.string().default('01000000000'),
-    SEED_ADMIN_PASSWORD: z.string().default('admin12345'),
   })
   .superRefine((env, ctx) => {
-    if (env.NODE_ENV === 'production') {
-      if (env.JWT_SECRET.startsWith('dev-only')) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'JWT_SECRET must be set to a strong secret in production' });
-      }
-      if (env.PAYMENT_WEBHOOK_SECRET.startsWith('dev-')) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'PAYMENT_WEBHOOK_SECRET must be set in production' });
-      }
+    if (env.NODE_ENV !== 'production') return;
+    if (env.ADMIN_PASSWORD === DEV_ADMIN_PASSWORD) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ADMIN_PASSWORD'], message: 'must be set in production (it signs every token)' });
+    }
+    if (env.FRONTEND_DIST && !env.FRONTEND_DIST.startsWith('/')) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['FRONTEND_DIST'], message: 'must be an absolute path' });
     }
   });
 
-export type AppConfig = {
+type Parsed = z.infer<typeof envSchema>;
+
+export interface AppConfig {
+  nodeEnv: Parsed['NODE_ENV'];
+  isProduction: boolean;
   port: number;
-  nodeEnv: 'development' | 'test' | 'production';
-  storeUrl: string;
   mongodbUri: string;
-  jwtSecret: string;
-  jwtExpiresIn: string;
-  storeName: string;
-  shippingFeeEgp: number;
-  supportPhone: string;
-  paymentWebhookSecret: string;
-  fawryServiceCode: string;
-  fawryMinTotalEgp: number;
-  valuMinTotalEgp: number;
-  telegramBotToken: string;
-  telegramChatId: string;
-  logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
+  logLevel: Parsed['LOG_LEVEL'];
   migrateOnBoot: boolean;
-  seedAdminPhone: string;
-  seedAdminPassword: string;
-};
+  frontendDist: string;
+  storeUrl: string;
+  corsOrigins: string[];
+  /**
+   * The raw string environment the ported route handlers read (they were
+   * written against the live `env` object, where everything is a string).
+   */
+  liveEnv: Record<string, string>;
+}
+
+const LIVE_ENV_KEYS = [
+  'ADMIN_PASSWORD', 'SHIPPING_FEE', 'MAX_ORDER_VALUE', 'REVIEW_ORDER_VALUE', 'LOGIN_REQUIRED',
+  'DEMO_EMAIL', 'DEMO_CODE', 'GOOGLE_CLIENT_ID', 'FB_APP_ID', 'FB_APP_SECRET',
+  'RESEND_API_KEY', 'OTP_EMAIL_FROM', 'WA_ACCESS_TOKEN', 'WA_PHONE_NUMBER_ID', 'WA_TEMPLATE_NAME',
+  'WA_TEMPLATE_LANG', 'XPAY_SECRET_KEY', 'XPAY_WEBHOOK_SECRET', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID',
+] as const;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
-    const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    const issues = parsed.error.issues.map((i) => `${i.path.join('.') || 'env'}: ${i.message}`).join('; ');
     throw new Error(`Invalid configuration: ${issues}`);
   }
   const e = parsed.data;
+  const liveEnv: Record<string, string> = {};
+  for (const key of LIVE_ENV_KEYS) liveEnv[key] = String(e[key]);
   return {
-    port: e.PORT,
     nodeEnv: e.NODE_ENV,
-    storeUrl: e.STORE_URL,
+    isProduction: e.NODE_ENV === 'production',
+    port: e.PORT,
     mongodbUri: e.MONGODB_URI,
-    jwtSecret: e.JWT_SECRET,
-    jwtExpiresIn: e.JWT_EXPIRES_IN,
-    storeName: e.STORE_NAME,
-    shippingFeeEgp: e.SHIPPING_FEE_EGP,
-    supportPhone: e.SUPPORT_PHONE,
-    paymentWebhookSecret: e.PAYMENT_WEBHOOK_SECRET,
-    fawryServiceCode: e.FAWRY_SERVICE_CODE,
-    fawryMinTotalEgp: e.FAWRY_MIN_TOTAL_EGP,
-    valuMinTotalEgp: e.VALU_MIN_TOTAL_EGP,
-    telegramBotToken: e.TELEGRAM_BOT_TOKEN,
-    telegramChatId: e.TELEGRAM_CHAT_ID,
     logLevel: e.LOG_LEVEL,
     migrateOnBoot: e.MIGRATE_ON_BOOT,
-    seedAdminPhone: e.SEED_ADMIN_PHONE,
-    seedAdminPassword: e.SEED_ADMIN_PASSWORD,
+    frontendDist: e.FRONTEND_DIST,
+    storeUrl: e.STORE_URL.replace(/\/+$/, ''),
+    corsOrigins: e.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
+    liveEnv,
   };
 }

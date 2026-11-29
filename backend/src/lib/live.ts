@@ -724,3 +724,15 @@ export function applyBrandOverrides(head: string, ov: any): string {
   if (b.themeColor) out = out.replace(/<meta name="theme-color" content="#[0-9a-fA-F]{6}"/, '<meta name="theme-color" content="' + b.themeColor + '"');
   return out;
 }
+
+// --- staff passwords: SHA-256(salt:password) hex, same as the live store ---
+const tePw = new TextEncoder();
+export async function hashPassword(salt: string, password: string): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', tePw.encode(`${salt}:${password}`));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+export function newSalt(): string {
+  const b = new Uint8Array(12);
+  crypto.getRandomValues(b);
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+}

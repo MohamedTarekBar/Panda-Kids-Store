@@ -14,7 +14,7 @@ async function main() {
   }
   const app = await buildApp(config);
   await app.listen({ port: config.port, host: '0.0.0.0' });
-  app.log.info(`${config.storeName} API listening on :${config.port}`);
+  app.log.info(`Panda Kids Store API listening on :${config.port}`);
 
   const shutdown = async () => {
     await app.close();
