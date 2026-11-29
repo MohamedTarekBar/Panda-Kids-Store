@@ -164,11 +164,9 @@ export const loadBanners = async () => {
       <p style="color:var(--mute);font-size:var(--fs-sm)">باندا كيدز متجر مصري لألعاب ومستلزمات الأطفال، نوصل حاليًا إلى القاهرة والجيزة. <a href="/about" [style]="linkStyle">تعرفوا علينا</a></p>
       <ul style="line-height:2;padding-inline-start:var(--sp-18)">
         <li><a href="/toys-egypt" [style]="linkStyle">ألعاب أطفال في مصر</a></li>
-        <li><a href="/led-light-swords" [style]="linkStyle">ألعاب سيوف مضيئة للأطفال</a></li>
-        <li><a href="/group-games-kids" [style]="linkStyle">ألعاب جماعية للأطفال</a></li>
-        <li><a href="/product/?id=866" [style]="linkStyle">سيف الأبطال المضيء LED التلسكوبي</a></li>
-        <li><a href="/product/?id=867" [style]="linkStyle">لعبة DRONE FLYING: التحدي الجوي التفاعلي</a></li>
-        <li><a href="/product/?id=868" [style]="linkStyle">كتاب إلكتروني ناطق</a></li>
+        <li><a href="/shop" [style]="linkStyle">كل المنتجات</a></li>
+        <li><a href="/shipping" [style]="linkStyle">الشحن والتوصيل</a></li>
+        <li><a href="/returns" [style]="linkStyle">الاستبدال والاسترجاع</a></li>
       </ul>
     </section>
   </main>
