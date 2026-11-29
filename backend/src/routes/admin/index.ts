@@ -6,6 +6,8 @@ import { dashboardRoutes } from './dashboard.js';
 import { ordersAdminRoutes } from './orders.js';
 import { productsAdminRoutes } from './products.js';
 import { customersAdminRoutes } from './customers.js';
+import { miscAdminRoutes } from './misc.js';
+import { opsAdminRoutes } from './ops.js';
 
 /** The admin console API: same paths and shapes as the live store's functions/api/admin/*. */
 export async function adminRoutes(app: FastifyInstance, env: Env) {
@@ -15,4 +17,6 @@ export async function adminRoutes(app: FastifyInstance, env: Env) {
   await ordersAdminRoutes(app, env);
   await productsAdminRoutes(app, env);
   await customersAdminRoutes(app, env);
+  await miscAdminRoutes(app, env);
+  await opsAdminRoutes(app, env);
 }
