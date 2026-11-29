@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 env:
   # Public URL of the free API host (set as a repository variable PANDA_API_BASE).
-  PANDA_API_BASE: ${{ vars.PANDA_API_BASE }}
+  PANDA_API_BASE: ${{ vars.PANDA_API_BASE || 'https://panda-kids-store-api.onrender.com' }}
 jobs:
   build:
     runs-on: ubuntu-latest
