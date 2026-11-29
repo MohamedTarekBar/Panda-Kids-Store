@@ -1,25 +1,12 @@
 {
  "settings": {
-  "announcement": "",
-  "announcement_link": "",
-  "free_shipping_over": "0",
-  "pixel_meta": "",
-  "pixel_tiktok": "",
-  "logo_light": "",
-  "logo_dark": "",
-  "logo_favicon": "",
   "contact_address": "النزهة، القاهرة",
   "contact_phone": "01550506075",
   "contact_email": "info@pandakids.store",
-  "delivery_min_days": "0",
-  "delivery_max_days": "0",
   "xpay_enabled": "1",
-  "instapay_enabled": "0",
   "stock_v2": "0",
   "aff_enabled": "0",
-  "aff_default_rate": "5",
-  "telegram_bot_token": "",
-  "telegram_orders_chat_id": ""
+  "aff_default_rate": "5"
  },
  "categories": [
   {

@@ -43,7 +43,7 @@ export const Product = mongoose.model('Product', new Schema({
   vendor: { type: String, default: null },
   low_stock_threshold: { type: Number, default: null },
   created_at: String,
-}, { collection: 'products', strict: false }));
+}, { collection: 'products', strict: false, suppressReservedKeysWarning: true } as any));
 
 export const ProductVariant = mongoose.model('ProductVariant', new Schema({
   id: numId, product_id: Number, color: String, color_hex: String, size: String, sku: String,

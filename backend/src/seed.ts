@@ -95,6 +95,11 @@ async function main() {
 
     for (const product of data.products) {
       const row: Record<string, unknown> = { ...product };
+      // the live D1 columns hold JSON strings (the API parses them before responding)
+      for (const key of ['sizes', 'images', 'color_images', 'size_guide', 'tags']) {
+        const value = row[key];
+        if (value !== undefined && typeof value !== 'string') row[key] = JSON.stringify(value);
+      }
       if (!row.active) row.active = 1;
       if (!row.status) row.status = 'live';
       if (row.sort === undefined) row.sort = 0;

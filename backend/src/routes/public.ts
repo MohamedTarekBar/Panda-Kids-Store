@@ -13,6 +13,12 @@ import {
 } from '../lib/live.js';
 
 export const TP_KEY = 'tp-7k3q9x2m';
+
+/** The public product columns, in the live SELECT order (contract: same keys, same order). */
+const PROD_COLS = ('id code sku slug name category subcategory description short_description price old_price sizes image_url images color_images cutout_image stock '
+  + 'brand gender collection tags material fabric_type gsm fit_type style sleeve_type neckline length pattern season occasion '
+  + 'closure_type stretchability transparency care_instructions origin currency weight size_guide '
+  + 'is_featured is_best_seller is_new_arrival published_at updated_at seo_title seo_description').split(' ');
 const json = (reply: FastifyReply, data: unknown, status = 200, extra: Record<string, string> = {}) => {
   for (const [k, v] of Object.entries(extra)) reply.header(k, v);
   reply.header('Cache-Control', extra['Cache-Control'] || 'no-store');
@@ -27,7 +33,7 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
     try {
       const q: any = { active: 1, status: 'live', price: { $gt: 0 }, name: { $not: /^ZZTEST/ } };
       if (!preview) q.name = { $not: /^(ZZTEST|تجربة)/ };
-      const rows: any[] = await Product.find(q).sort({ sort: 1, id: 1 }).lean();
+      const rows: any[] = await Product.find(q).select(PROD_COLS.join(' ')).sort({ sort: 1, id: 1 }).lean();
       const soldRows = await OrderItem.aggregate([
         { $lookup: { from: 'orders', localField: 'order_id', foreignField: 'id', as: 'o' } },
         { $unwind: '$o' },
@@ -42,11 +48,13 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
       const byPid: Record<number, any[]> = {};
       for (const v of vars) (byPid[v.product_id] = byPid[v.product_id] || []).push(v);
       const products = rows.map((r) => {
-        const { _id, __v, ...o } = r;
+        // exactly the live column list, in the live order (row() only parses `sizes`)
+        const o: any = {};
+        for (const key of PROD_COLS) o[key] = r[key] ?? null;
         try { o.sizes = JSON.parse(o.sizes); } catch { o.sizes = []; }
+        o.sold = soldMap[o.id] || 0;
         o.variants = byPid[o.id] || [];
         if (o.stock != null && !o.variants.length) { o.reserved = H.p[o.id] || 0; o.stock = Math.max(0, Number(o.stock) - o.reserved); }
-        o.sold = soldMap[o.id] || 0;
         return o;
       });
       return json(reply, { products });
