@@ -195,7 +195,8 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     const root = path.resolve(config.frontendDist);
     const indexHtml = path.join(root, 'index.html');
     app.get('/*', async (req: FastifyRequest, reply: FastifyReply) => {
-      const urlPath = decodeURIComponent(req.url.split('?')[0]);
+      let urlPath = decodeURIComponent(req.url.split('?')[0]);
+      if (urlPath === '/admin' || urlPath === '/admin/') urlPath = '/admin.html'; // pretty URL, as on the live edge
       if (urlPath.startsWith('/api/')) return sendJson(reply, 404, { error: 'not_found' });
       const target = path.normalize(path.join(root, urlPath));
       if (!target.startsWith(root)) return sendJson(reply, 403, { error: 'forbidden' });
