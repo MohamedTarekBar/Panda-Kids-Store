@@ -20,6 +20,11 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     MONGODB_URI: z.string().min(1).default('mongodb://127.0.0.1:27017/pandakids'),
+    /** Optional split form (hosted setups): builds a mongodb+srv URI so the password can live in its own secret. */
+    MONGODB_HOST: z.string().default(''),
+    MONGODB_USER: z.string().default(''),
+    MONGODB_PASSWORD: z.string().default(''),
+    MONGODB_DB: z.string().default('panda_demo'),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
     /** Apply pending migrations at boot (safe: migrations are idempotent). */
     MIGRATE_ON_BOOT: envBoolean(true),
@@ -105,7 +110,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     nodeEnv: e.NODE_ENV,
     isProduction: e.NODE_ENV === 'production',
     port: e.PORT,
-    mongodbUri: e.MONGODB_URI,
+    mongodbUri: e.MONGODB_HOST
+      ? `mongodb+srv://${encodeURIComponent(e.MONGODB_USER)}:${encodeURIComponent(e.MONGODB_PASSWORD)}@${e.MONGODB_HOST}/${e.MONGODB_DB}?retryWrites=true&w=majority`
+      : e.MONGODB_URI,
     logLevel: e.LOG_LEVEL,
     migrateOnBoot: e.MIGRATE_ON_BOOT,
     frontendDist: e.FRONTEND_DIST,

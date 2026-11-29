@@ -14,4 +14,4 @@ RUN npm ci --omit=dev --no-audit --no-fund
 COPY --from=build /app/dist ./dist
 EXPOSE 4000
 # Migrations run automatically at boot (MIGRATE_ON_BOOT=true by default).
-CMD ["node", "dist/index.js"]
+CMD ["sh", "-c", "if [ \"$SEED_ON_BOOT\" = \"true\" ]; then node dist/seed.js; fi; node dist/index.js"]
