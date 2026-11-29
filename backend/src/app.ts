@@ -10,7 +10,7 @@ import { tgNotify } from './lib/live.js';
 import { publicRoutes } from './routes/public.js';
 import { authCustRoutes } from './routes/authcust.js';
 import { payRoutes } from './routes/pay.js';
-import { adminRoutes } from './routes/admin.js';
+import { adminRoutes } from './routes/admin/index.js';
 import { vendorRoutes } from './routes/vendor.js';
 
 /**
