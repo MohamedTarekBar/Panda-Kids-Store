@@ -99,7 +99,11 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     if (config.isProduction) reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 
     const origin = req.headers.origin;
-    const sameOrigin = !origin || allowedOrigins.has(origin);
+    let selfOrigin = false;
+    if (origin) {
+      try { selfOrigin = new URL(origin).host === String(req.headers['x-forwarded-host'] || req.headers.host || ''); } catch { selfOrigin = false; }
+    }
+    const sameOrigin = !origin || selfOrigin || allowedOrigins.has(origin);
     if (sameOrigin) {
       if (origin) reply.header('Access-Control-Allow-Origin', origin);
       reply.header('Access-Control-Allow-Credentials', 'true');
