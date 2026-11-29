@@ -12,7 +12,7 @@ test('storefront loads in Arabic RTL with products', async ({ page }) => {
 test('every main route renders without script errors', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  for (const route of ['/', '/cart', '/checkout', '/account', '/track']) {
+  for (const route of ['/', '/cart', '/checkout', '/account', '/track', '/shipping', '/contact']) {
     await page.goto(route);
     await expect(page.locator('body')).not.toBeEmpty();
   }

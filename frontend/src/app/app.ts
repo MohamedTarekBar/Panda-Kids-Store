@@ -67,10 +67,12 @@ export const loadBrand = async () => { try { const s = await api('/api/settings'
       <nav class="ft-card ft-nav" aria-label="روابط مهمة">
         <h4>معلومات مفيدة</h4>
         <a href="/track">تتبع الطلب</a>
+        <a href="/shipping">الشحن والتوصيل</a>
         <a href="/returns">الاستبدال والاسترجاع</a>
         <a href="/size-guide">دليل اختيار المنتج</a>
         <a href="/faq">الأسئلة الشائعة</a>
         <a href="/about">عن باندا كيدز</a>
+        <a href="/contact">تواصلوا معنا</a>
         <a href="/privacy">سياسة الخصوصية</a>
         <a href="/terms">الشروط والأحكام</a>
         <a *ngIf="appPlat === 'android'" [href]="appUrl" [attr.download]="appUrl.split('/').pop()" class="ft-app">حمّلوا التطبيق (Android)</a>

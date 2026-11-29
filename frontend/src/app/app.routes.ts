@@ -27,6 +27,8 @@ export const routes: Routes = [
   staticRoute('terms', 'terms'),
   staticRoute('privacy', 'privacy'),
   staticRoute('returns', 'returns'),
+  staticRoute('shipping', 'shipping'),
+  staticRoute('contact', 'contact'),
   { path: 'size-guide', loadComponent: () => import('./pages/static').then((m) => m.SizeGuidePage) },
   seo('about', 'about'),
   seo('toys-egypt', 'toys'),
