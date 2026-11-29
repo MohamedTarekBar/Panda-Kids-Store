@@ -99,7 +99,7 @@ export class DeliveryComponent implements OnInit {
               <button type="button" aria-label="الصورة التالية" [style]="arrow('left')" (click)="$event.stopPropagation(); navImg(1)">‹</button>
             </ng-container>
           </div>
-          <div style="display:flex;gap:var(--sp-8);margin-top:var(--sp-8);flex-wrap:wrap">
+          <div *ngIf="flat.length > 1" style="display:flex;gap:var(--sp-8);margin-top:var(--sp-8);flex-wrap:wrap">
             <img *ngFor="let g of flat" [alt]="p.name + ' - صورة إضافية'" width="64" height="64" loading="lazy" [src]="imgW(g.u, 360)" (click)="pickImg(g.u)" [style]="thumbSt(g.u)" />
           </div>
         </div>
