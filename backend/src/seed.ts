@@ -81,6 +81,9 @@ async function main() {
       await seedId('categories', parent.id);
     }
 
+    // an earlier seed revision shipped a sub-category (id 9) the live catalogue does not have
+    await Category.deleteMany({ id: 9, parent_id: 8 });
+
     const closed = new Set(data.closed_governorates);
     let govIndex = 0;
     for (const row of data.shipping) {
