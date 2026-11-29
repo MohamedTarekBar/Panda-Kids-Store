@@ -269,7 +269,7 @@ export async function storefrontRoutes(app: FastifyInstance, env: Env) {
       if (c._id.s) used[c._id.s] = (used[c._id.s] || 0) + c.n;
     }
     const out = rows
-      .map((r) => ({ ...r, used: used[r.name] || 0 }))
+      .map(({ _id, __v, ...r }) => ({ ...r, used: used[r.name] || 0 }))
       .sort((a, b) => {
         const pa = a.parent_id ?? a.id;
         const pb = b.parent_id ?? b.id;

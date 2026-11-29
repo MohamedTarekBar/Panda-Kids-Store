@@ -58,7 +58,7 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
         return o;
       });
       return json(reply, { products });
-    } catch { return json(reply, { error: 'db unavailable' }, 503); }
+    } catch (e) { (req as any).log?.error?.(e); return json(reply, { error: 'db unavailable' }, 503); }
   });
 
   // GET /api/categories - public active category tree
@@ -159,7 +159,7 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
       const v = await validateCoupon({ code, subtotal, customerId: cust ? cust.id : null, phone: cust ? cust.phone : phone, addrHash: ah, device: String(b.device_id || '').slice(0, 60), socId: soc ? soc.id : null, ipHash: await ipFingerprint(clientIp(req)) });
       if (!v.ok) return json(reply, { ok: false, reason: v.reason, min: (v as any).min });
       return json(reply, { ok: true, discount: v.discount });
-    } catch { return json(reply, { error: 'db unavailable' }, 503); }
+    } catch (e) { (req as any).log?.error?.(e); return json(reply, { error: 'db unavailable' }, 503); }
   });
 
   // GET /api/coupon?offer=CODE - is this code on offer for the signed-in customer?
@@ -213,7 +213,7 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
         pay = { method: 'xpay', status: ps, fawry_ref: ps === 'pending_fawry' || ps === 'expired' ? ref : '', expires_at: ps === 'pending_fawry' ? exp : '', note };
       }
       return json(reply, { pay, shipping_pending: !!sp, code: o.code, status: o.status, status_label: TRACK_LABELS[o.status] || o.status, total: o.total, subtotal: o.subtotal, discount: o.discount || 0, shipping_fee: sp ? null : o.shipping_fee, created_at: o.created_at, tracking_number: o.tracking_number || '', timeline: timeline.map((x) => ({ status: x.status, label: x.label, at: x.at })), items: its });
-    } catch { return json(reply, { error: 'db unavailable' }, 503); }
+    } catch (e) { (req as any).log?.error?.(e); return json(reply, { error: 'db unavailable' }, 503); }
   });
 
   // POST /api/orders - place an order (guest COD/InstaPay, or signed-in; online payment when enabled)
@@ -417,7 +417,7 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
       void tgNotify(`🛒 طلب جديد ${code}\n${name} | ${phone}\n${gov} - ${addr}\nالإجمالي: ${total} ج.م`).catch(() => {});
 
       return json(reply, { ok: true, code, track_token: trackToken, total, shipping_pending: shippingPending, shipping_fee: fee, discount, payment: payMethod === 'instapay' ? { method: 'instapay', status: payStatus, ipa, amount: total, reference: code } : (payMethod === 'xpay' ? { method: 'xpay', status: payStatus, amount: total } : { method: 'cod' }) }, 201);
-    } catch { return json(reply, { error: 'db unavailable' }, 503); }
+    } catch (e) { (req as any).log?.error?.(e); return json(reply, { error: 'db unavailable' }, 503); }
   });
 
   // POST /api/lead - abandoned-cart lead
@@ -432,7 +432,7 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
       await CartLead.deleteMany({ phone });
       await CartLead.create({ id: await nextId('cart_leads'), phone, name, items, total, created_at: nowUtc() });
       return json(reply, { ok: true }, 201);
-    } catch { return json(reply, { error: 'db unavailable' }, 503); }
+    } catch (e) { (req as any).log?.error?.(e); return json(reply, { error: 'db unavailable' }, 503); }
   });
 
   // POST /api/err - client error beacon
@@ -472,7 +472,7 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
       reply.header('Content-Type', r.content_type || 'image/jpeg');
       reply.header('Cache-Control', 'public, max-age=31536000, immutable');
       return reply.send(Buffer.from(r.data, 'base64'));
-    } catch { return json(reply, { error: 'db unavailable' }, 503); }
+    } catch (e) { (req as any).log?.error?.(e); return json(reply, { error: 'db unavailable' }, 503); }
   });
 
   // POST /api/pay/rules {gov, lat, lng, phone, total, items} -> {allowed, reasons}
@@ -511,6 +511,6 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
       const expiry = new Date(Date.now() + 2 * 3600 * 1000 + DAYS * 86400 * 1000).toISOString().slice(0, 10);
       await Coupon.create({ id: await nextId('coupons'), code, kind: 'percent', value: 20, max_uses: 1, per_customer: 1, min_order: 0, max_discount: null, expires_at: expiry, audience: 'all', note: 'لعبة الهيرو (فوز عشوائي)', active: 1, created_at: nowUtc() });
       return json(reply, { ok: true, won: true, code, days: DAYS });
-    } catch { return json(reply, { error: 'db unavailable' }, 503); }
+    } catch (e) { (req as any).log?.error?.(e); return json(reply, { error: 'db unavailable' }, 503); }
   });
 }
