@@ -1,5 +1,5 @@
 // Layout shell, ported 1:1 from the live store's src/components/Chrome.jsx + src/index.jsx.
-import { Component, OnInit } from '@angular/core';
+import { ApplicationRef, Component, OnInit, inject } from '@angular/core';
 import { Router, RouterOutlet, NavigationEnd } from '@angular/router';
 import { NgFor, NgIf } from '@angular/common';
 import { filter } from 'rxjs';
@@ -101,6 +101,8 @@ export const loadBrand = async () => { try { const s = await api('/api/settings'
   `,
 })
 export class App implements OnInit {
+  private appRef = inject(ApplicationRef);
+  private tick = () => queueMicrotask(() => this.appRef.tick());
   cats: any[] = [];
   brand: any = {};
   path = '/';
@@ -158,10 +160,10 @@ export class App implements OnInit {
       this.router.navigateByUrl(path + (u.search || ''));
       this.drawerOpen = false;
     });
-    loadCats().then((c) => (this.cats = c));
-    loadBrand().then((b) => (this.brand = b));
+    loadCats().then((c) => { this.cats = c; this.tick(); });
+    loadBrand().then((b) => { this.brand = b; this.tick(); });
     this.snd = soundOn();
-    authCfg().then((c) => { this.authAvail = !!c.login_available; this.user = authUser(); });
+    authCfg().then((c) => { this.authAvail = !!c.login_available; this.user = authUser(); this.tick(); });
     this.appPlat = this.plat();
     try {
       if (this.appPlat !== 'other' && !(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) && !localStorage.getItem('app_ban_x')) this.appBanShow = true;
