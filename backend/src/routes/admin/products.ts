@@ -82,7 +82,7 @@ function vendorProblems(f: Record<string, any>, b: Record<string, any>): string[
 }
 
 /** Product codes continue the live series (P-1001, P-1002, ...), stored in settings. */
-async function nextProductCode(): Promise<string> {
+export async function nextProductCode(): Promise<string> {
   const row: any = await Setting.findOne({ key: 'product_code_next' }).lean();
   const n = Number(row?.value) || 1001;
   await Setting.updateOne({ key: 'product_code_next' }, { $set: { value: String(n + 1) } }, { upsert: true });

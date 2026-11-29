@@ -252,7 +252,9 @@ export const VendorSettlement = mongoose.model('VendorSettlement', new Schema({
 }, { collection: 'vendor_settlements', strict: false }));
 
 export const Expense = mongoose.model('Expense', new Schema({
-  id: numId, kind: String, label: String, amount: Number, at: String, note: String, created_at: String,
+  id: numId, name: String, category_id: { type: Number, default: null }, amount: Number, frequency: String, kind: String,
+  start_date: String, end_date: String, notes: String, product_id: { type: Number, default: null }, active: { type: Number, default: 1 },
+  created_by: String, created_at: String, updated_at: String,
 }, { collection: 'expenses', strict: false }));
 
 export const TgLog = mongoose.model('TgLog', new Schema({
@@ -265,3 +267,18 @@ export const PushSub = mongoose.model('PushSub', new Schema({
 
 // 'YYYY-MM-DD HH:MM:SS' in UTC, matching SQLite datetime('now') which the frontend formats
 export const nowUtc = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+// Expense register extras (live: expense_categories, sales_forecasts, monthly_closes, order_cost_snapshots)
+export const ExpenseCategory = mongoose.model('ExpenseCategory', new Schema({
+  id: numId, name: { type: String, unique: true }, allocation_method: { type: String, default: 'none' }, active: { type: Number, default: 1 },
+}, { collection: 'expense_categories', strict: false }));
+export const SalesForecast = mongoose.model('SalesForecast', new Schema({
+  month: { type: String, unique: true }, orders_target: Number, units_target: Number, revenue_target: Number, notes: String, updated_at: String,
+}, { collection: 'sales_forecasts', strict: false }));
+export const MonthlyClose = mongoose.model('MonthlyClose', new Schema({
+  month: { type: String, unique: true }, closed_by: String, closed_at: String, totals: String,
+}, { collection: 'monthly_closes', strict: false }));
+export const CostSnapshot = mongoose.model('CostSnapshot', new Schema({
+  order_id: { type: Number, unique: true }, month: String, product_revenue: Number, shipping_fee: Number, units: Number,
+  landed_cost: Number, allocated_expense: Number, closed: Number, computed_at: String,
+}, { collection: 'order_cost_snapshots', strict: false }));
