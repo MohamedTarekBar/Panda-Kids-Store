@@ -1,3 +1,4 @@
+import { repaintSelf } from '../lib/repaint';
 // Static content pages (FAQ, Terms, Privacy, Returns, SizeGuide), ported 1:1 from the live store's src/pages/Static.jsx.
 import { Component, Input, OnInit } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
@@ -12,6 +13,7 @@ const onClick = (e: Event) => { const a = (e.target as HTMLElement).closest && (
   template: `<main class="wrap" style="max-width:var(--size-640)" (click)="clk($event)"><div [innerHTML]="html"></div></main>`,
 })
 export class StaticPage implements OnInit {
+  private _rp = repaintSelf();
   @Input() title = '';
   @Input() html = '';
   clk(e: Event) { onClick(e); }
@@ -60,6 +62,7 @@ const GCOLS: [string, string][] = [['size', 'المقاس'], ['chest', 'الصد
   `,
 })
 export class SizeGuidePage implements OnInit {
+  private _rp = repaintSelf();
   list: { p: any; rows: any[] }[] = [];
   sgHtml = SG_HTML;
   clk(e: Event) { onClick(e); }

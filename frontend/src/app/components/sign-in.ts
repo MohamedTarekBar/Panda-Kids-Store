@@ -1,3 +1,4 @@
+import { repaintSelf } from '../lib/repaint';
 // Sign in / create account: Google, Facebook (if configured) and email one-time code.
 // Ported 1:1 from the live store's src/components/SignIn.jsx.
 import { Component, ElementRef, EventEmitter, OnInit, Output, ViewChild } from '@angular/core';
@@ -33,6 +34,7 @@ const ERR: Record<string, string> = { wrong_code: 'الرمز غير صحيح', 
   `,
 })
 export class SignInComponent implements OnInit {
+  private _rp = repaintSelf();
   @Output() onDone = new EventEmitter<any>();
   @ViewChild('gbtn') gbtn?: ElementRef;
   cfg: any = null;

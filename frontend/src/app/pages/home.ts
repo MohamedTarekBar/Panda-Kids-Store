@@ -1,3 +1,4 @@
+import { repaintSelf } from '../lib/repaint';
 // Home page, ported 1:1 from the live store's src/pages/Home.jsx.
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
@@ -174,6 +175,7 @@ export const loadBanners = async () => {
   `,
 })
 export class HomePage implements OnInit, OnDestroy {
+  private _rp = repaintSelf();
   cats: any[] = [];
   banners: any[] = [];
   products: any[] = [];

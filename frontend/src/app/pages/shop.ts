@@ -1,3 +1,4 @@
+import { repaintSelf } from '../lib/repaint';
 // Shop page, ported 1:1 from the live store's src/pages/Shop.jsx.
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
@@ -69,6 +70,7 @@ const shopUrl = (c: string, s?: string) => '/shop' + (c ? '?cat=' + encodeURICom
   `,
 })
 export class ShopPage implements OnInit, OnDestroy {
+  private _rp = repaintSelf();
   cat = ''; sub = ''; fav = false;
   sort = 'new';
   q = '';

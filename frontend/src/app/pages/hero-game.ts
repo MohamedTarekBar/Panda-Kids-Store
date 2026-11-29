@@ -1,3 +1,4 @@
+import { repaintSelf } from '../lib/repaint';
 // The hero "complete the picture" game, ported 1:1 from the live store's src/pages/HeroGame.jsx.
 import { Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
 import { NgIf } from '@angular/common';
@@ -59,6 +60,7 @@ const copyText = (txt: string) => new Promise<void>((res, rej) => {
   `,
 })
 export class HeroGameComponent implements OnInit, OnDestroy {
+  private _rp = repaintSelf();
   @Output() onClose = new EventEmitter<void>();
   step = 0;
   dx = LO;

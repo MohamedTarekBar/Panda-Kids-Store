@@ -1,3 +1,4 @@
+import { repaintSelf } from '../lib/repaint';
 // Rest page (account redirect) and NotFound, ported 1:1 from the live store's src/pages/Rest.jsx.
 import { Component, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
@@ -9,6 +10,7 @@ import { setHead } from '../lib/data';
   template: `<main class="wrap"><p>الطلب لا يتطلب حسابًا. يمكنكم متابعة الطلب من <a href="/track">هنا</a>.</p></main>`,
 })
 export class RestPage implements OnInit {
+  private _rp = repaintSelf();
   constructor(private router: Router) {}
   ngOnInit() { this.router.navigateByUrl('/track'); }
 }
@@ -28,5 +30,6 @@ export class RestPage implements OnInit {
   `,
 })
 export class NotFoundPage implements OnInit {
+  private _rp = repaintSelf();
   ngOnInit() { setHead('الصفحة غير موجودة | Panda Kids Store'); }
 }

@@ -1,3 +1,4 @@
+import { repaintSelf } from '../lib/repaint';
 // Product page, ported 1:1 from the live store's src/pages/Product.jsx.
 import { Component, ElementRef, Input, OnChanges, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
@@ -43,6 +44,7 @@ export class AccComponent { @Input() title = ''; open = false; }
   `,
 })
 export class ReviewsComponent implements OnChanges {
+  private _rp = repaintSelf();
   @Input() pid!: number;
   d: any = null;
   stars(n: number) { return '★'.repeat(Math.round(n)); }
@@ -64,6 +66,7 @@ export class ReviewsComponent implements OnChanges {
   `,
 })
 export class DeliveryComponent implements OnInit {
+  private _rp = repaintSelf();
   @Input() p: any;
   d: any = null;
   money = money;
@@ -176,6 +179,7 @@ export class DeliveryComponent implements OnInit {
   `,
 })
 export class ProductPage implements OnInit, OnDestroy {
+  private _rp = repaintSelf();
   id = 0;
   all: any[] | null = null;
   p: any = null;

@@ -1,3 +1,4 @@
+import { repaintSelf } from '../lib/repaint';
 // Affiliate page, ported 1:1 from the live store's src/pages/Aff.jsx.
 import { Component, Input, OnInit } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
@@ -29,6 +30,7 @@ const STX: Record<string, string> = { pending: 'قيد المراجعة', active
   `,
 })
 export class AffDashComponent implements OnInit {
+  private _rp = repaintSelf();
   @Input() token = '';
   @Input() onOut: () => void = () => {};
   d: any = null;
@@ -68,6 +70,7 @@ export class AffDashComponent implements OnInit {
   `,
 })
 export class AffPage implements OnInit {
+  private _rp = repaintSelf();
   token = '';
   info: any = null;
   busy = false;

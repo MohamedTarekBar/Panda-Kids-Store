@@ -1,3 +1,4 @@
+import { repaintSelf } from '../lib/repaint';
 // SEO landing pages (About, ToysEgypt, LedSwords, GroupGames), ported 1:1 from the live store's src/pages/Seo.jsx.
 import { Component, Input, OnInit } from '@angular/core';
 import { NgFor } from '@angular/common';
@@ -27,6 +28,7 @@ const MORE_HTML = `<p style="margin-top:var(--sp-18);font-size:var(--fs-sm)"><a 
   `,
 })
 export class SeoPage implements OnInit {
+  private _rp = repaintSelf();
   @Input() kind = 'about';
   A = A;
   IMG = IMG;

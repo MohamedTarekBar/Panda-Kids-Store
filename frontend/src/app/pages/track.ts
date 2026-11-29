@@ -1,3 +1,4 @@
+import { repaintSelf } from '../lib/repaint';
 // Track page, ported 1:1 from the live store's src/pages/Track.jsx.
 import { Component, Input, OnChanges, OnDestroy, OnInit } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
@@ -40,6 +41,7 @@ const ST: Record<string, string> = { new: 'جديد', confirmed: 'مؤكد', shi
   `,
 })
 export class PayBoxComponent {
+  private _rp = repaintSelf();
   @Input() o: any;
   @Input() code = '';
   busy = false;
@@ -113,6 +115,7 @@ export class PayBoxComponent {
   `,
 })
 export class OrderComponent implements OnChanges {
+  private _rp = repaintSelf();
   @Input() q: any;
   o: any = null;
   loading = true;
@@ -190,6 +193,7 @@ export class OrderComponent implements OnChanges {
   `,
 })
 export class TrackPage implements OnInit {
+  private _rp = repaintSelf();
   mounted = false;
   user: any = null;
   list: any[] | null = null;

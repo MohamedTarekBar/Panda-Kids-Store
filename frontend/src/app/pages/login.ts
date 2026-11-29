@@ -1,3 +1,4 @@
+import { repaintSelf } from '../lib/repaint';
 // Login page, ported 1:1 from the live store's src/pages/Login.jsx. v2: signed-in users see the Account page.
 import { Component, OnInit } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
@@ -27,6 +28,7 @@ const ST: Record<string, string> = { new: 'جديد', confirmed: 'مؤكد', shi
   `,
 })
 export class LoginPage implements OnInit {
+  private _rp = repaintSelf();
   user: any = null;
   ngOnInit() { setHead('حسابي | Panda Kids Store'); this.user = authUser(); }
 }

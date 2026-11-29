@@ -1,3 +1,4 @@
+import { repaintSelf } from '../lib/repaint';
 // Cart + checkout, ported 1:1 from the live store's src/pages/Cart.jsx.
 import { Component, Input, OnDestroy, OnInit } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
@@ -21,6 +22,7 @@ const FIELD_MSG: Record<string, string> = { name: 'أدخلوا الاسم (حر
   template: `<button class="btn ghost" style="padding:var(--sp-4) var(--sp-12);font-size:var(--fs-xs)" (click)="copy()">{{ t }}</button>`,
 })
 export class CopyBtnComponent {
+  private _rp = repaintSelf();
   @Input() v: any = '';
   t = 'نسخ';
   async copy() { try { await navigator.clipboard.writeText(String(this.v)); } catch { /* ignore */ } this.t = 'تم النسخ'; setTimeout(() => (this.t = 'نسخ'), 1500); }
@@ -49,6 +51,7 @@ export class CopyBtnComponent {
   `,
 })
 export class PayHandoffComponent implements OnInit, OnDestroy {
+  private _rp = repaintSelf();
   @Input() h: any;
   left = 8;
   money = money;
@@ -92,6 +95,7 @@ export class PayHandoffComponent implements OnInit, OnDestroy {
   `,
 })
 export class DoneComponent implements OnInit {
+  private _rp = repaintSelf();
   @Input() d: any;
   @Input() instapay: any = null;
   reg = false;
@@ -299,6 +303,7 @@ export class DoneComponent implements OnInit {
   `,
 })
 export class CartPage implements OnInit, OnDestroy {
+  private _rp = repaintSelf();
   mounted = false;
   cfg: any = { fees: {}, closed: [], freeOver: 0, instapay: null, xpay: false, min: 0, max: 0, wa: '', loaded: false };
   stock: any = null;

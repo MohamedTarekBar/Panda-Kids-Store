@@ -1,3 +1,4 @@
+import { repaintSelf } from '../lib/repaint';
 // Account page v2, ported 1:1 from the live store's src/pages/Account.jsx.
 import { Component, Input, OnInit } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
@@ -34,6 +35,7 @@ const line = (d: any) => d && (d.addr || d.city) ? [d.city && 'المنطقة: '
   `,
 })
 export class RecipientComponent {
+  private _rp = repaintSelf();
   @Input() rec: any = null;
   @Input() onSave?: (v: any) => Promise<boolean>;
   open = false;
@@ -70,6 +72,7 @@ export class RecipientComponent {
   `,
 })
 export class AddrCardComponent {
+  private _rp = repaintSelf();
   @Input() title = '';
   @Input() data: any = null;
   @Input() copyFrom: any = null;
@@ -103,6 +106,7 @@ export class AddrCardComponent {
   `,
 })
 export class ReqFormComponent {
+  private _rp = repaintSelf();
   @Input() kind = 'delete';
   @Input() order?: string;
   @Input() onDone?: () => void;
@@ -135,6 +139,7 @@ export class ReqFormComponent {
   `,
 })
 export class ReviewItemComponent {
+  private _rp = repaintSelf();
   @Input() order = '';
   @Input() it: any;
   @Input() onDone?: () => void;
@@ -197,6 +202,7 @@ export class ReviewItemComponent {
   `,
 })
 export class AccountPage implements OnInit {
+  private _rp = repaintSelf();
   @Input() user: any;
   orders: any[] | null = null;
   home: any = null;

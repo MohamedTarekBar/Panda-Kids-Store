@@ -1,3 +1,4 @@
+import { repaintSelf } from './lib/repaint';
 // Layout shell, ported 1:1 from the live store's src/components/Chrome.jsx + src/index.jsx.
 import { ApplicationRef, Component, OnInit, inject } from '@angular/core';
 import { Router, RouterOutlet, NavigationEnd } from '@angular/router';
@@ -101,6 +102,7 @@ export const loadBrand = async () => { try { const s = await api('/api/settings'
   `,
 })
 export class App implements OnInit {
+  private _rp = repaintSelf();
   private appRef = inject(ApplicationRef);
   private tick = () => queueMicrotask(() => this.appRef.tick());
   cats: any[] = [];

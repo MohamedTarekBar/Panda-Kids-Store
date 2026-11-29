@@ -1,3 +1,4 @@
+import { repaintSelf } from '../lib/repaint';
 // Product card + price, ported 1:1 from the live store's src/components/Card.jsx.
 import { Component, Input } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
@@ -15,6 +16,7 @@ import { IconPipe } from '../lib/icons';
   `,
 })
 export class PriceComponent {
+  private _rp = repaintSelf();
   @Input() price: any;
   @Input() old: any;
   money = money;
@@ -54,6 +56,7 @@ export class PriceComponent {
   `,
 })
 export class ProductCardComponent {
+  private _rp = repaintSelf();
   @Input() p: any = {};
   @Input() eager = false;
   shown: string | null = null;
