@@ -17,6 +17,7 @@ export const routes: Routes = [
   { path: 'shop', component: ShopPage },
   { path: 'product', component: ProductPage },
   { path: 'cart', component: CartPage },
+  { path: 'checkout', component: CartPage },
   { path: 'track', component: TrackPage },
   { path: 'account', component: RestPage },
   { path: 'login', component: LoginPage },
