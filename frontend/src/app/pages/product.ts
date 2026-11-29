@@ -5,7 +5,7 @@ import { NgFor, NgIf } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { affinity, api, cart, deliveryInfo, deliveryWindow, favs, imgW, knownGov, money, MSNGR_WEB, openMessenger, parseJson, recent, stockOf, toast, track } from '../lib/lm';
-import { cardProduct, getProducts, setHead } from '../lib/data';
+import { getProducts, setHead } from '../lib/data';
 import { PRODUCT_SEO } from '../lib/seo';
 import { BagComponent, HeartComponent, HeartFillComponent } from '../lib/icons';
 import { PriceComponent, ProductCardComponent } from '../components/card';
@@ -313,7 +313,7 @@ export class ProductPage implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.sub$ = this.route.queryParamMap.subscribe((m) => { this.id = Number(m.get('id')); this.loadProduct(); });
-    getProducts().then((all) => { this.all = all.map(cardProduct); this.loading = false; this.loadProduct(); }).catch(() => { this.loading = false; });
+    getProducts().then((all) => { this.all = all; this.loading = false; this.loadProduct(); }).catch(() => { this.loading = false; });
     window.addEventListener('scroll', this.onScroll, { passive: true });
     window.addEventListener('resize', this.onScroll);
   }
