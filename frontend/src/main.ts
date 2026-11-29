@@ -5,9 +5,9 @@ import { App } from './app/app';
 
 // Page components load data with plain promises; re-render the tree after every fetch settles.
 let appRef: ApplicationRef | null = null;
-const render = () => setTimeout(() => {
-  try { appRef?.components.forEach((c) => c.changeDetectorRef.detectChanges()); } catch (e) { console.error(e); }
-}, 0);
+const paint = () => { try { appRef?.components.forEach((c) => c.changeDetectorRef.detectChanges()); } catch (e) { console.error(e); } };
+// body parsing and promise chains finish after fetch resolves, so repaint a few times
+const render = () => [0, 30, 120, 400].forEach((ms) => setTimeout(paint, ms));
 const orig = window.fetch.bind(window);
 window.fetch = (...a: Parameters<typeof fetch>) => orig(...a).finally(render);
 
