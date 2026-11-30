@@ -1,4 +1,6 @@
 // Panda Kids Store (rebuild) on Cloudflare Pages: static Angular build + same-origin proxy of /api to the Render API.
+// Keep in step with backend/src/lib/spa-routes.ts (a backend test compares the lists).
+const SPA_ROUTES = ['', 'shop', 'product', 'cart', 'checkout', 'track', 'account', 'login', 'aff', 'faq', 'terms', 'privacy', 'returns', 'shipping', 'contact', 'size-guide', 'about', 'toys-egypt', 'admin'];
 const API = 'https://panda-kids-store-api.onrender.com';
 const REDIRECTS = { '/checkout': '/cart', '/checkout/': '/cart', '/product.html': '/product', '/shop.html': '/shop', '/cart.html': '/cart', '/track.html': '/track', '/account.html': '/track', '/faq.html': '/faq', '/terms.html': '/terms', '/privacy.html': '/privacy', '/returns.html': '/returns', '/size-guide.html': '/size-guide' };
 export default {
@@ -17,9 +19,13 @@ export default {
     }
     const res = await env.ASSETS.fetch(request);
     const h = new Headers(res.headers);
+    // Unknown page (no file extension, not a real route): the branded Angular 404 page with a real 404 status and noindex.
+    const seg = url.pathname.replace(/^\/+|\/+$/g, '');
+    const unknownPage = !/\.[a-z0-9]+$/i.test(url.pathname) && !SPA_ROUTES.includes(seg) && res.status === 200;
+    if (unknownPage) h.set('X-Robots-Tag', 'noindex, nofollow');
     h.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://connect.facebook.net https://unpkg.com https://cdn.sheetjs.com https://analytics.tiktok.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://accounts.google.com; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://*.facebook.com https://analytics.tiktok.com; frame-src https://accounts.google.com https://*.facebook.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
     h.set('X-Content-Type-Options', 'nosniff'); h.set('Referrer-Policy', 'strict-origin-when-cross-origin'); h.set('X-Frame-Options', 'SAMEORIGIN');
     h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(self)');
-    return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+    return new Response(res.body, { status: unknownPage ? 404 : res.status, statusText: res.statusText, headers: h });
   },
 };

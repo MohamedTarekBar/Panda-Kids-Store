@@ -59,4 +59,10 @@ describe('SPA route list', () => {
     for (const m of src.matchAll(/(?:staticRoute|seo)\('([^']*)'/g)) paths.add(m[1]);
     expect([...paths].sort()).toEqual([...SPA_ROUTES].sort());
   });
+  it('is mirrored in the Cloudflare Pages worker', () => {
+    const w = fs.readFileSync(path.join(__dirname, '../../deploy/cloudflare-pages/_worker.js'), 'utf8');
+    const m = /const SPA_ROUTES = \[([^\]]*)\]/.exec(w)!;
+    const list = [...m[1].matchAll(/'([^']*)'/g)].map((x) => x[1]).filter((x) => x !== 'admin');
+    expect(list.sort()).toEqual([...SPA_ROUTES].sort());
+  });
 });
