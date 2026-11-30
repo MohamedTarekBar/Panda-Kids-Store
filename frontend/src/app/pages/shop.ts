@@ -44,6 +44,7 @@ const shopUrl = (c: string, s?: string) => '/shop' + (c ? '?cat=' + encodeURICom
           <label>إلى<input type="number" inputmode="numeric" min="0" placeholder="بلا حد" [value]="pmax" (input)="onPmax($event)" /></label>
           <span class="cur">ج.م</span>
         </div>
+        <div *ngIf="loHi" class="si-err" role="alert" style="text-align:start">الحد الأدنى للسعر أكبر من الحد الأقصى. يرجى تعديل النطاق.</div>
         <div *ngIf="act.length" class="flt-on" aria-live="polite">
           <div class="flt-top"><b>الفلاتر المفعّلة</b><span class="flt-n">{{ loading ? '' : list.length + ' نتيجة' }}</span><button type="button" class="flt-clear" (click)="clearAll()">مسح الكل</button></div>
           <div class="flt-chips"><button *ngFor="let a of act" type="button" class="flt-chip" (click)="a.f()" [attr.aria-label]="'إزالة الفلتر: ' + a.l">{{ a.l }}<i aria-hidden="true">×</i></button></div>
@@ -56,8 +57,10 @@ const shopUrl = (c: string, s?: string) => '/shop' + (c ? '?cat=' + encodeURICom
           <div *ngIf="!err && loading" class="loading">جارٍ تحميل المنتجات...</div>
           <div *ngIf="!loading && !err && !list.length" class="empty">
             <ng-container *ngIf="q">لا توجد نتائج مطابقة للبحث عن «{{ q }}». جرّبوا كلمة أخرى أو <a href="/shop" style="color:var(--bur);font-weight:var(--fw-semibold)">تصفحوا جميع المنتجات</a>.</ng-container>
-            <ng-container *ngIf="!q && fav">لا توجد منتجات في المفضلة بعد. اضغطوا على القلب في أي منتج لإضافته.</ng-container>
-            <ng-container *ngIf="!q && !fav">لا توجد منتجات في هذا القسم حاليًا.</ng-container>
+            <ng-container *ngIf="!q && hasRange">{{ loHi ? 'النطاق السعري غير صحيح: الحد الأدنى أكبر من الحد الأقصى.' : 'لا توجد منتجات ضمن هذا النطاق السعري. جرّبوا نطاقًا أوسع.' }}</ng-container>
+            <ng-container *ngIf="!q && !hasRange && sort === 'sale'">لا توجد منتجات عليها خصم حاليًا.</ng-container>
+            <ng-container *ngIf="!q && !hasRange && sort !== 'sale' && fav">لا توجد منتجات في المفضلة بعد. اضغطوا على القلب في أي منتج لإضافته.</ng-container>
+            <ng-container *ngIf="!q && !hasRange && sort !== 'sale' && !fav">لا توجد منتجات في هذا القسم حاليًا.</ng-container>
           </div>
           <pk-product-card *ngFor="let p of slice; let i = index" [p]="p" [eager]="i < 2" />
           <div *ngIf="list.length > slice.length" style="grid-column:1/-1;text-align:center;margin:var(--sp-4) 0">
@@ -121,11 +124,13 @@ export class ShopPage implements OnInit, OnDestroy {
 
   subIcon(n: string) { for (const c of this.cats) { const x = (c.subs || []).find((y: any) => y.name === n); if (x) return x.icon; } return ''; }
   go(url: string) { const [path, qs] = url.split('?'); const qp: any = {}; new URLSearchParams(qs || '').forEach((v, k) => (qp[k] = v)); this.router.navigate([path], { queryParams: qp }); }
+  get hasRange() { return this.pmin !== '' || this.pmax !== ''; }
+  get loHi() { const lo = this.pmin === '' ? null : Number(this.pmin), hi = this.pmax === '' ? null : Number(this.pmax); return lo != null && hi != null && lo > hi; }
   setSort(k: string) { this.sort = k; this.shown = PAGE; }
   clearAll() { this.q = ''; this.pmin = ''; this.pmax = ''; this.sort = 'new'; this.shown = PAGE; if (this.cat || this.sub || this.fav) this.go('/shop'); }
   onQ(e: Event) { this.q = (e.target as HTMLInputElement).value.trim(); this.shown = PAGE; }
-  onPmin(e: Event) { this.pmin = (e.target as HTMLInputElement).value; this.shown = PAGE; }
-  onPmax(e: Event) { this.pmax = (e.target as HTMLInputElement).value; this.shown = PAGE; }
+  onPmin(e: Event) { const t = e.target as HTMLInputElement; if (t.value !== '' && Number(t.value) < 0) t.value = ''; this.pmin = t.value; this.shown = PAGE; }
+  onPmax(e: Event) { const t = e.target as HTMLInputElement; if (t.value !== '' && Number(t.value) < 0) t.value = ''; this.pmax = t.value; this.shown = PAGE; }
   maybeSave(e: Event) {
     if ((e.target as HTMLElement).closest && (e.target as HTMLElement).closest('a[href*="/product"]')) {
       try { sessionStorage.setItem('panda_shop_state', JSON.stringify({ cat: this.cat, sub: this.sub, sort: this.sort, q: this.q, fav: this.fav, shown: this.shown, scroll: window.scrollY })); } catch { /* ignore */ }

@@ -108,25 +108,21 @@ export class PayBoxComponent {
     <div *ngIf="o.discount > 0" class="sumrow"><span>الخصم</span><b>- {{ money(o.discount) }}</b></div>
     <div *ngIf="o.subtotal != null" class="sumrow"><span>الشحن</span><b>{{ o.shipping_pending ? 'قيد التأكيد' : (shipPos(o) ? money(o.shipping_fee) : 'مجاني') }}</b></div>
     <div class="sumrow total"><span>{{ o.shipping_pending ? 'إجمالي المنتجات (الشحن قيد التأكيد)' : (o.status === 'canceled' ? 'قيمة الطلب قبل الإلغاء' : (o.pay ? 'إجمالي الطلب' : 'الإجمالي عند الاستلام')) }}</span><b>{{ money(o.total) }}{{ o.shipping_pending ? ' + الشحن' : '' }}</b></div>
+    <div *ngIf="o.status === 'canceled'" class="tag" style="color:var(--color-danger);font-weight:var(--fw-semibold)">تم إلغاء الطلب ولا يوجد مبلغ مستحق.</div>
     <div *ngIf="o.shipping_pending" class="tag">سنتصل بكم لتأكيد رسوم الشحن والإجمالي النهائي قبل الشحن.</div>
-    <div *ngIf="o.tracking_number" class="tag" style="margin-top:var(--sp-8)">رقم تتبع الشحنة (البوليصة): <b style="direction:ltr;display:inline-block">{{ o.tracking_number }}</b></div>
-    <div *ngIf="o.can_cancel" class="paybox" style="margin-top:var(--sp-12)" id="cancel-box">
-      <button *ngIf="!cx" type="button" class="linkbtn" style="background:none;border:0;color:var(--bur);text-decoration:underline;cursor:pointer;font:inherit" (click)="cx = true">إلغاء الطلب</button>
-      <div *ngIf="cx">
-        <b>إلغاء الطلب</b>
-        <div class="tag">لم يُشحن الطلب بعد. سيُلغى بالكامل ولن يكون هناك مبلغ مستحق عند الاستلام.</div>
-        <div style="display:flex;flex-direction:column;gap:var(--sp-6);margin:var(--sp-10) 0">
-          <button *ngFor="let r of REASONS" type="button" class="wz-chip" [class.on]="reason === r" (click)="reason = r">{{ r }}</button>
-        </div>
-        <textarea *ngIf="reason === 'أخرى'" maxlength="300" rows="3" [value]="details" (input)="details = $any($event.target).value" placeholder="اكتبوا السبب" style="width:100%"></textarea>
-        <div *ngIf="cerr" class="tag" style="color:#b3261e" role="alert">{{ cerr }}</div>
-        <button type="button" class="btn full" [disabled]="cbusy" style="margin-top:var(--sp-10)" (click)="doCancel()">{{ cbusy ? 'جارٍ الإلغاء...' : 'تأكيد إلغاء الطلب' }}</button>
-        <button type="button" class="btn full ghost" style="margin-top:var(--sp-6)" (click)="cx = false">الاحتفاظ بالطلب</button>
-      </div>
+    <div *ngIf="o.tracking_number && o.status !== 'canceled'" class="tag" style="margin-top:var(--sp-8)">رقم تتبع الشحنة (البوليصة): <b style="direction:ltr;display:inline-block">{{ o.tracking_number }}</b></div>
+    <div *ngIf="o.can_cancel" class="order-cancel">
+      <button *ngIf="!cx" type="button" class="linkbtn" (click)="cx = true">إلغاء الطلب</button>
+      <ng-container *ngIf="cx">
+        <h3>إلغاء الطلب</h3><p class="tag">لم يُشحن الطلب بعد. سيُلغى بالكامل ولن يكون هناك مبلغ مستحق عند الاستلام.</p>
+        <label class="field"><span>سبب الإلغاء</span><select [value]="reason" [disabled]="cbusy" (change)="reason = $any($event.target).value; cerr = ''"><option *ngFor="let r of REASONS" [selected]="r === reason">{{ r }}</option></select></label>
+        <label *ngIf="reason === 'أخرى'" class="field"><span>توضيح السبب</span><textarea rows="2" maxlength="300" [value]="details" (input)="details = $any($event.target).value"></textarea></label>
+        <p *ngIf="cerr" role="alert" class="si-err">{{ cerr }}</p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:14px"><button type="button" class="btn" [disabled]="cbusy" (click)="doCancel()">{{ cbusy ? 'جارٍ الإلغاء...' : 'تأكيد إلغاء الطلب' }}</button><button type="button" class="btn ghost" [disabled]="cbusy" (click)="cx = false">الاحتفاظ بالطلب</button></div>
+      </ng-container>
     </div>
-    <div *ngIf="o.status === 'canceled'" class="paybox bad" style="margin-top:var(--sp-12)"><b>تم إلغاء الطلب</b></div>
-    <div *ngIf="!o.can_cancel && ['confirmed', 'shipped', 'delivered'].includes(o.status)" class="paybox" style="margin-top:var(--sp-12)"><b>تعديل أو إلغاء الطلب</b><div class="tag">تم تأكيد الطلب. للتعديل أو الإلغاء تواصلوا معنا وسنساعدكم.</div></div>
-    <a class="btn btn-msgr full" style="margin-top:var(--sp-12);justify-content:center" [href]="MSNGR_WEB" (click)="openMessenger($event)" target="_blank" rel="noopener">الاستفسار عن الطلب عبر الهاتف أو البريد الإلكتروني الموضحين أسفل الصفحة{{ o.code ? ' (' + o.code + ')' : '' }}</a>
+    <div *ngIf="['confirmed', 'shipped', 'delivered'].includes(o.status)" class="order-cancel"><h3>تعديل أو إلغاء الطلب</h3><p class="tag">تم تأكيد الطلب. للتعديل أو الإلغاء تواصلوا معنا وسنساعدكم.</p><div style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn" href="tel:01550506075">اتصلوا بنا 01550506075</a><a class="btn ghost" href="https://wa.me/201550506075" target="_blank" rel="noopener">تواصلوا واتساب</a></div></div>
+    <a *ngIf="o.status !== 'canceled'" class="btn btn-msgr full" style="margin-top:var(--sp-12);justify-content:center" [href]="MSNGR_WEB" (click)="openMessenger($event)" target="_blank" rel="noopener">الاستفسار عن الطلب عبر الهاتف أو البريد الإلكتروني الموضحين أسفل الصفحة{{ o.code ? ' (' + o.code + ')' : '' }}</a>
   </div>
   `,
 })
@@ -143,12 +139,11 @@ export class OrderComponent implements OnChanges {
   MSNGR_WEB = MSNGR_WEB;
   openMessenger = openMessenger;
 
-  cx = false; reason = ''; details = ''; cerr = ''; cbusy = false;
+  cx = false; reason = 'لم أعد بحاجة إلى الطلب'; details = ''; cerr = ''; cbusy = false;
   REASONS = ['لم أعد بحاجة إلى الطلب', 'أرغب في تغيير المنتجات', 'أرغب في تغيير بيانات التوصيل', 'مدة التوصيل غير مناسبة', 'أخرى'];
   doCancel() {
     if (this.cbusy) return;
-    if (!this.reason) { this.cerr = 'يرجى اختيار سبب الإلغاء'; return; }
-    if (this.reason === 'أخرى' && this.details.trim().length < 5) { this.cerr = 'يرجى كتابة السبب (5 أحرف على الأقل)'; return; }
+    if (this.reason === 'أخرى' && this.details.trim().length < 5) { this.cerr = 'يرجى توضيح سبب الإلغاء'; return; }
     this.cerr = ''; this.cbusy = true;
     const body: any = { reason: this.reason, details: this.details.trim() };
     if (this.q.t) body.t = this.q.t; else body.code = this.o.code;
@@ -156,7 +151,7 @@ export class OrderComponent implements OnChanges {
     api('/api/cancel-order', { method: 'POST', headers: hd, body: JSON.stringify(body) }).then(() => { this.cbusy = false; this.cx = false; this.q = { ...this.q, n: (this.q.n || 0) + 1 }; this.ngOnChanges(); }).catch((e) => {
       this.cbusy = false;
       const c = e && e.data && e.data.error || '';
-      this.cerr = ['already_shipped', 'order_changed', 'already_confirmed'].includes(c) ? 'تم تأكيد الطلب أو تغيّرت حالته. للإلغاء تواصلوا معنا هاتفيًا أو عبر واتساب.' : ['online_payment', 'staff_review'].includes(c) ? 'هذا الطلب يحتاج إلى مراجعة فريقنا قبل الإلغاء. يرجى التواصل معنا.' : 'تعذّر إلغاء الطلب الآن. يرجى المحاولة مرة أخرى.';
+      this.cerr = ['already_shipped', 'order_changed', 'already_confirmed'].includes(c) ? 'تم تأكيد الطلب أو تغيّرت حالته. للإلغاء تواصلوا معنا على 01550506075 أو واتساب.' : ['online_payment', 'staff_review'].includes(c) ? 'هذا الطلب يحتاج إلى مراجعة فريقنا قبل الإلغاء. يرجى التواصل معنا.' : 'تعذّر إلغاء الطلب الآن. يرجى المحاولة مرة أخرى.';
       if (['already_shipped', 'order_changed', 'already_confirmed'].includes(c)) this.ngOnChanges();
     });
   }
@@ -171,7 +166,6 @@ export class OrderComponent implements OnChanges {
     const steps: any[] = [{ k: 'new', l: FL.new, done: true, at: evAt('new') }];
     if (o.pay) steps.push(this.ps === 'paid' ? { k: 'pay', l: 'تم الدفع', done: true } : this.ps === 'failed' ? { k: 'pay', l: 'فشلت عملية الدفع', bad: true } : this.ps === 'expired' ? { k: 'pay', l: 'انتهت مهلة الدفع', bad: true } : { k: 'pay', l: 'في انتظار الدفع', done: false });
     for (let i = 1; i < FLOW.length; i++) steps.push({ k: FLOW[i], l: FL[FLOW[i]], done: !this.unpaid && i <= reached, at: this.unpaid ? '' : evAt(FLOW[i]) });
-    if (o.status === 'canceled') steps.push({ k: 'canceled', l: 'تم إلغاء الطلب', bad: true });
     return steps;
   }
 

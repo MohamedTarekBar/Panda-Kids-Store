@@ -130,13 +130,14 @@ export class DoneComponent implements OnInit {
             <div class="slot thumb"><img *ngIf="it.image_url" [src]="imgW(it.image_url, 360)" alt="" width="72" height="96" loading="lazy" decoding="async" /><ng-container *ngIf="!it.image_url">صورة</ng-container></div>
             <div class="info">
               <div class="nm">{{ it.name }}</div>
-              <div class="meta">{{ it.code ? it.code + ' | ' : '' }}{{ it.color ? 'اللون: ' + it.color + ' | ' : '' }}{{ it.size ? 'المقاس: ' + it.size + ' | ' : '' }}{{ money(it.price) }}</div>
+              <div class="meta"><ng-container *ngIf="it.code"><bdi dir="ltr">{{ it.code }}</bdi>{{ ' | ' }}</ng-container>{{ it.color ? 'اللون: ' + it.color + ' | ' : '' }}{{ it.size ? 'المقاس: ' + it.size + ' | ' : '' }}{{ money(it.price) }}</div>
               <button class="rm" (click)="removeItem(i)">حذف</button>
               <a class="btn ghost" [href]="'/product?id=' + it.id" style="min-height:32px;height:32px;padding:0 var(--sp-12);font-size:var(--fs-sm,13px);margin-inline-start:var(--sp-12);text-decoration:none">التفاصيل</a>
             </div>
             <div class="qty">
               <button (click)="setQty(i, it.qty - 1)">−</button><span>{{ it.qty }}</span>
               <button [disabled]="it.qty >= availFor(it)" [style]="it.qty >= availFor(it) ? 'opacity:.35' : null" (click)="incQty(i, it)">+</button>
+              <small *ngIf="it.qty >= availFor(it)" class="qty-cap" role="status">المتاح {{ availFor(it) }} فقط</small>
             </div>
           </div>
           <div *ngIf="acct.user" style="padding:var(--sp-10) var(--sp-4) 0">
@@ -184,7 +185,7 @@ export class DoneComponent implements OnInit {
               <div style="font-size:var(--fs-sm);margin:var(--sp-4) 0 var(--sp-10);opacity:.95">سجّلوا الدخول لتعبئة بياناتكم تلقائيًا، واستخدام رموز الخصم، ومتابعة طلباتكم.</div>
               <div *ngIf="showSign" style="background:var(--card);color:var(--ink);border-radius:var(--r-14);padding:var(--sp-14)"><pk-sign-in (onDone)="signedIn($event)" /></div>
               <button *ngIf="!showSign" type="button" class="btn" style="background:#fff;color:var(--bur);width:100%;min-height:var(--size-48);font-weight:var(--fw-bold)" (click)="showSign = true">تسجيل الدخول / إنشاء حساب</button>
-              <div style="font-size:var(--fs-xs);margin-top:var(--sp-8);opacity:.9">أو أكملوا كزائر بإدخال بيانات التوصيل أدناه، دون حساب.</div>
+              <div style="font-size:var(--fs-xs);margin-top:var(--sp-8);opacity:.9">تسجيل الدخول مطلوب لإتمام الطلب.</div>
             </div>
             <p *ngIf="!(!acct.need && acct.avail && !acct.user)" class="wz-sub">{{ acct.need ? 'أكملوا بيانات التوصيل لإتمام الطلب. الدفع عند الاستلام متاح.' : 'نحتاج فقط إلى بيانات التوصيل.' }}</p>
             <div *ngIf="hasPa" class="field" id="ck-sum"><label>عنوان التوصيل</label>
@@ -243,6 +244,11 @@ export class DoneComponent implements OnInit {
                 <div class="field"><label>الشقة <em class="opt">(اختياري)</em></label><input type="text" inputmode="numeric" autocomplete="off" [value]="ck.apt" (input)="set({ apt: inp($event) })" /></div>
               </div>
               <div class="field"><label>علامة مميزة أو تعليمات للتوصيل <em class="opt">(اختياري)</em></label><input placeholder="مثال: بجوار مسجد الرحمن، يرجى الاتصال قبل الوصول" [value]="ck.landmark" (input)="set({ landmark: inp($event) })" /></div>
+              <div class="ck-grid3">
+                <div class="field"><label>اسم المستلم <em class="opt">(اختياري)</em></label><input maxlength="80" autocomplete="off" placeholder="إذا كان الاستلام لشخص آخر" [value]="ck.rc" (input)="set({ rc: inp($event) })" /></div>
+                <div class="field"><label>هاتف بديل <em class="opt">(اختياري)</em></label><input type="tel" dir="ltr" inputmode="tel" maxlength="14" placeholder="01xxxxxxxxx" [value]="ck.alt" (input)="altIn($event)" /></div>
+                <div class="field"><label>ملاحظات للمندوب <em class="opt">(اختياري)</em></label><input maxlength="200" placeholder="مثال: عند المدخل الرئيسي" [value]="ck.dnote" (input)="set({ dnote: inp($event) })" /></div>
+              </div>
               <div *ngIf="!(pa.home || pa.work)" class="field"><label>نوع العنوان</label>
                 <div class="ck-seg">
                   <button type="button" [class.on]="ck.at === 'home'" [attr.aria-pressed]="ck.at === 'home'" (click)="set({ at: 'home' })">منزل</button>
@@ -348,7 +354,7 @@ export class CartPage implements OnInit, OnDestroy {
     let d: any = null; try { d = JSON.parse(sessionStorage.getItem('panda_ck_draft') || 'null'); } catch { /* ignore */ }
     d = d && typeof d === 'object' ? d : {};
     const pick = (k: string, gv: any, def: any) => (d[k] !== undefined && d[k] !== null ? d[k] : (gv !== undefined && gv !== null ? gv : def));
-    this.ck = { step: 1, name: pick('name', g.n, ''), phone: pick('phone', g.p, ''), email: pick('email', g.e, ''), gov: pick('gov', g.g, ''), city: pick('city', g.c, ''), addr: pick('addr', g.a, ''), bld: pick('bld', g.b, ''), floor: pick('floor', g.f, ''), apt: pick('apt', g.ap, ''), landmark: pick('landmark', g.l, ''), at: pick('at', g.at, 'home'), win: pick('win', g.win, 'أي وقت'), notes: pick('notes', '', ''), pin: (d.pin || g.pin) && (d.pin || g.pin).lat && (d.pin || g.pin).lng ? (d.pin || g.pin) : null, pay: 'cod', remember: !!g.n };
+    this.ck = { step: 1, name: pick('name', g.n, ''), phone: pick('phone', g.p, ''), email: pick('email', g.e, ''), gov: pick('gov', g.g, ''), city: pick('city', g.c, ''), addr: pick('addr', g.a, ''), bld: pick('bld', g.b, ''), floor: pick('floor', g.f, ''), apt: pick('apt', g.ap, ''), landmark: pick('landmark', g.l, ''), rc: pick('rc', g.rc, ''), alt: pick('alt', g.alt, ''), dnote: pick('dnote', g.dnote, ''), at: pick('at', g.at, 'home'), win: pick('win', g.win, 'أي وقت'), notes: pick('notes', '', ''), pin: (d.pin || g.pin) && (d.pin || g.pin).lat && (d.pin || g.pin).lng ? (d.pin || g.pin) : null, pay: 'cod', remember: !!g.n };
   }
 
   inp(e: Event) { return (e.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value; }
@@ -501,13 +507,20 @@ export class CartPage implements OnInit, OnDestroy {
     api('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, name: this.ck.name, items: cart.items().map((i: any) => ({ id: i.id, name: i.name, size: i.size, qty: i.qty, price: i.price })), total: cart.subtotal() }) }).catch(() => {});
   }
 
+  async restoreCoupon() {
+    const code = String(store.get('panda_coupon', '') || ''); const sub = cart.subtotal(); if (!code || !sub || this.coupon) return;
+    try {
+      const r = await api('/api/coupon', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify({ code, device_id: store.get('lm_dev', ''), subtotal: sub, phone: this.ck.phone, governorate: this.ck.gov, address: this.ck.addr }) });
+      if (r && r.ok) { this.coupon = { code, discount: r.discount, affiliate: !!r.affiliate }; this.cpMsg = r.affiliate ? 'تم تسجيل كود المسوّق' : `تم تطبيق الخصم. وفّرتم ${money(r.discount)}`; } else store.set('panda_coupon', '');
+    } catch { /* keep saved code for next visit */ }
+  }
   async applyCoupon() {
-    if (this.coupon) { this.coupon = null; this.cpMsg = ''; return; }
-    const code = this.cpIn.trim(); if (!code) return;
+    if (this.coupon) { this.coupon = null; this.cpMsg = ''; store.set('panda_coupon', ''); return; }
+    const code = this.cpIn.trim(); if (!code) { this.cpMsg = 'أدخلوا رمز الخصم أولًا'; return; }
     try {
       const r = await api('/api/coupon', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify({ code, device_id: store.get('lm_dev', ''), subtotal: cart.subtotal(), phone: this.ck.phone, governorate: this.ck.gov, address: this.ck.addr }) });
       if (!r.ok) { if (code.toUpperCase() === 'WELCOME10' && (r.reason === 'used' || r.reason === 'not_eligible')) store.set('panda_welcome_used', true); this.cpMsg = r.reason === 'min_order' ? `يُطبَّق رمز الخصم على الطلبات التي تبلغ ${money(r.min || 0)} أو أكثر` : (WHY[r.reason] || 'رمز الخصم غير صالح. يرجى التأكد منه'); return; }
-      this.coupon = { code: code.toUpperCase(), discount: r.discount, affiliate: r.affiliate }; this.cpMsg = r.affiliate ? 'تم تسجيل كود المسوّق' : `تم تطبيق الخصم. وفّرتم ${money(r.discount)}`;
+      this.coupon = { code: code.toUpperCase(), discount: r.discount, affiliate: r.affiliate }; store.set('panda_coupon', code.toUpperCase()); this.cpMsg = r.affiliate ? 'تم تسجيل كود المسوّق' : `تم تطبيق الخصم. وفّرتم ${money(r.discount)}`;
     } catch (e: any) { this.cpMsg = e.status === 429 ? 'تكررت المحاولات. يرجى الانتظار قليلًا ثم المحاولة مجددًا' : 'تعذّر التحقق من الرمز حاليًا'; }
   }
 
@@ -533,6 +546,8 @@ export class CartPage implements OnInit, OnDestroy {
     this.scrollTop();
   }
 
+  normAlt() { return normPhone(String(this.ck.alt || '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776)).replace(/\D/g, '')); }
+  altIn(e: Event) { const t = e.target as HTMLInputElement; const v = String(t.value).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776)).replace(/\D/g, ''); if (v !== t.value) t.value = v; this.set({ alt: v }); }
   async submit() {
     if (this.lock) return; this.lock = true;
     if (this.closedGov(this.ck.gov)) { this.lock = false; this.set({ step: 1 }); toast(`نعتذر، لا يتوفر التوصيل إلى ${this.ck.gov} حاليًا`); return; }
@@ -544,12 +559,13 @@ export class CartPage implements OnInit, OnDestroy {
       address_type: ck.at, delivery_window: ck.win, lat: ck.pin ? ck.pin.lat : undefined, lng: ck.pin ? ck.pin.lng : undefined,
       coupon: this.coupon ? this.coupon.code : undefined, website: this.honeyText || '', t: Date.now() - this.t0,
       items: cart.items().map((i: any) => ({ product_id: i.id, variant_id: i.variant_id ?? undefined, size: i.size, qty: i.qty })),
+      recipient_name: (ck.rc || '').trim() || undefined, alt_phone: this.normAlt() || undefined, delivery_note: (ck.dnote || '').trim() || undefined,
       payment_method: fee == null ? 'cod' : ck.pay,
       device_id: (() => { let d = store.get('lm_dev', ''); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); store.set('lm_dev', d); } return d; })(),
     };
     try {
       const r = await api('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify(body) });
-      store.set('panda_guest', { n: ck.name, p: ck.phone, e: ck.email, g: ck.gov, c: ck.city, a: ck.addr, b: ck.bld, f: ck.floor, ap: ck.apt, l: ck.landmark, at: ck.at, win: ck.win, pin: ck.pin });
+      store.set('panda_guest', { n: ck.name, p: ck.phone, e: ck.email, g: ck.gov, c: ck.city, a: ck.addr, b: ck.bld, f: ck.floor, ap: ck.apt, l: ck.landmark, rc: ck.rc, alt: ck.alt, dnote: ck.dnote, at: ck.at, win: ck.win, pin: ck.pin });
       if (this.acct.user) {
         const slot = this.sel === 'home' || this.sel === 'work' ? this.sel : (!this.pa[ck.at] ? ck.at : '');
         if (slot) api('/api/auth/profile', { method: 'PUT', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify({ [slot === 'work' ? 'work' : 'delivery']: { name: ck.name, phone: ck.phone, gov: ck.gov, city: ck.city, addr: ck.addr, bld: ck.bld, floor: ck.floor, apt: ck.apt, landmark: ck.landmark, at: slot, pin: ck.pin, other: false } }) }).catch(() => {});
@@ -602,7 +618,7 @@ export class CartPage implements OnInit, OnDestroy {
       const u = authUser();
       this.acct = { need: !!c.login_required, avail: !!c.login_available, user: u };
       if (u && u.email) this.ck = { ...this.ck, email: u.email };
-      if (u) { this.loadProfile(); this.checkWelcome(); }
+      if (u) { this.loadProfile(); this.checkWelcome(); this.restoreCoupon(); }
     });
     (async () => {
       let fees: any = {}, closed: string[] = [], freeOver = 0, instapay = null, xpay = false, min = 0, max = 0, wa = '';

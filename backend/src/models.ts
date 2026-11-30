@@ -95,6 +95,7 @@ export const Order = mongoose.model('Order', new Schema({
   subtotal: Number, shipping_fee: Number, discount: { type: Number, default: 0 }, coupon: String,
   total: Number, status: { type: String, default: 'new' },
   lat: Number, lng: Number, address_type: String, delivery_window: String,
+  recipient_name: String, alt_phone: String, delivery_note: String,
   customer_id: Number, address_id: Number,
   payment_method: { type: String, default: null }, payment_status: { type: String, default: null },
   device_id: String, flag: String, track_token: String,

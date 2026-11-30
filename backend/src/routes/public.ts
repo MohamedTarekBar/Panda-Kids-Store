@@ -276,6 +276,9 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
     const hasLoc = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !!(lat || lng);
     const addrType = b.address_type === 'work' ? 'work' : (b.address_type === 'home' ? 'home' : null);
     const delWindow = clean(b.delivery_window, 40) || null;
+    const recName = clean(b.recipient_name, 80) || null, delNote = clean(b.delivery_note, 200) || null;
+    const altRaw = String(b.alt_phone || '').trim(); const altPhone = altRaw ? normPhone(altRaw) : '';
+    if (altRaw && !/^01[0125]\d{8}$/.test(altPhone)) return json(reply, { error: 'bad_alt_phone' }, 400);
     const items = Array.isArray(b.items) ? b.items.slice(0, 50) : [];
 
     // honeypot + too-fast submit: look like success, store nothing
@@ -431,6 +434,7 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
         id: oid, code, customer_name: name, phone, governorate: gov, address: addr, notes,
         subtotal, shipping_fee: fee, discount, coupon: coupon || null, total,
         lat: hasLoc ? lat : null, lng: hasLoc ? lng : null, address_type: addrType, delivery_window: delWindow,
+        recipient_name: recName, alt_phone: altPhone || null, delivery_note: delNote,
         customer_id: custId, address_id: null, payment_method: payMethod, payment_status: payStatus,
         device_id: dev || null, flag: flagTxt, shipping_pending: shippingPending ? 1 : 0,
         social_user_id: soc ? soc.id : null, pay_types: payTypes && payMethod === 'xpay' ? payTypes.join(',') : null,

@@ -1,7 +1,7 @@
 import { repaintSelf } from '../lib/repaint';
 // Sign in / create account: Google, Facebook (if configured) and email one-time code.
 // Ported 1:1 from the live store's src/components/SignIn.jsx.
-import { ChangeDetectorRef, Component, ElementRef, inject, EventEmitter, OnInit, Output, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, inject, EventEmitter, Input, OnInit, Output, ViewChild } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
 import { api, toast, normPhone, store } from '../lib/lm';
 import { authCfg, saveAuth, authHeader } from '../lib/auth';
@@ -53,6 +53,7 @@ const ERR: Record<string, string> = { wrong_code: 'الرمز غير صحيح', 
 })
 export class SignInComponent implements OnInit {
   private _rp = repaintSelf();
+  @Input() resume: any = null;
   @Output() onDone = new EventEmitter<any>();
   @ViewChild('gbtn') gbtn?: ElementRef;
   cfg: any = null;
@@ -101,7 +102,7 @@ export class SignInComponent implements OnInit {
 
   private cdr = inject(ChangeDetectorRef);
   private paint() { try { this.cdr.detectChanges(); } catch { /* destroyed */ } }
-  ngOnInit() { authCfg().then((c) => { this.cfg = c; this.paint(); this.setupGoogle(); }); }
+  ngOnInit() { if (this.resume && this.resume.token) this.done(this.resume); authCfg().then((c) => { this.cfg = c; this.paint(); this.setupGoogle(); }); }
 
   private setupGoogle() {
     const cfg = this.cfg;
