@@ -225,7 +225,18 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     const indexHtml = path.join(root, 'index.html');
     app.get('/*', async (req: FastifyRequest, reply: FastifyReply) => {
       let urlPath = decodeURIComponent(req.url.split('?')[0]);
-      if (urlPath === '/admin' || urlPath === '/admin/') urlPath = '/admin.html'; // pretty URL, as on the live edge
+      // Dedicated admin host (live: cpandapanel.pandakids.store). When PANEL_HOST is set the panel is served at "/" on that host
+      // only, and /admin, /admin/, /admin.html answer 404 everywhere else. Unset = single-host mode (/admin works, used by the demo).
+      const panelHost = (process.env.PANEL_HOST || '').toLowerCase();
+      const host = String(req.headers.host || '').toLowerCase().split(':')[0];
+      const onPanel = !!panelHost && host === panelHost;
+      if (onPanel) {
+        reply.header('X-Robots-Tag', 'noindex, nofollow, noarchive');
+        if (urlPath === '/robots.txt') return reply.type('text/plain; charset=utf-8').send('User-agent: *\nDisallow: /\n');
+        if (urlPath === '/' || urlPath === '/index.html' || urlPath === '/admin' || urlPath === '/admin/') urlPath = '/admin.html';
+      } else if (panelHost) {
+        if (['/admin', '/admin/', '/admin.html'].includes(urlPath)) return sendJson(reply, 404, { error: 'not_found' });
+      } else if (urlPath === '/admin' || urlPath === '/admin/') urlPath = '/admin.html'; // pretty URL, as on the live edge
       if (urlPath.startsWith('/api/')) return sendJson(reply, 404, { error: 'not_found' });
       const target = path.normalize(path.join(root, urlPath));
       if (!target.startsWith(root)) return sendJson(reply, 403, { error: 'forbidden' });
