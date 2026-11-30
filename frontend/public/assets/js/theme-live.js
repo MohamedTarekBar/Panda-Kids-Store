@@ -15,6 +15,6 @@
   }
   try { var bc = new BroadcastChannel('panda-theme'); bc.onmessage = sync; window.__lmThemeBc = bc; } catch (e) {}
   document.addEventListener('visibilitychange', function () { if (!document.hidden) sync(); });
-  if (location.pathname.indexOf('/admin') === 0) setInterval(function () { if (!document.hidden) sync(); }, 60000);
+  if (location.pathname.indexOf('/admin') === 0 || /^cpandapanel\./.test(location.hostname)) setInterval(function () { if (!document.hidden) sync(); }, 60000);
   window.LMThemeSync = sync;
 })();

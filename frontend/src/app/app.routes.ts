@@ -32,7 +32,5 @@ export const routes: Routes = [
   { path: 'size-guide', loadComponent: () => import('./pages/static').then((m) => m.SizeGuidePage) },
   seo('about', 'about'),
   seo('toys-egypt', 'toys'),
-  seo('led-light-swords', 'swords'),
-  seo('group-games-kids', 'games'),
   { path: '**', loadComponent: () => import('./pages/rest').then((m) => m.NotFoundPage) },
 ];

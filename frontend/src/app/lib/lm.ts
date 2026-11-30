@@ -56,13 +56,21 @@ export const cart = {
   items(): CartItem[] { return store.get('panda_cart', [] as CartItem[]); },
   save(items: CartItem[]) { store.set('panda_cart', items); emit(); },
   add(p: any, size: string, qty: number, v: any) {
-    qty = qty || 1;
+    qty = Math.max(1, Math.floor(Number(qty) || 1));
     const vid = v && v.id != null ? v.id : null;
     const items = cart.items();
     const ex = items.find((i) => i.id === p.id && i.size === size && (i.variant_id ?? null) === vid);
-    if (ex) ex.qty = Math.min(20, ex.qty + qty);
-    else items.push({ id: p.id, code: (v && v.sku) || p.code || '', name: p.name, size, color: (v && v.color) || '', variant_id: vid, qty, price: (v && v.price != null ? v.price : p.price) ?? null, image_url: (v && v.image_url) || p.image_url || '' });
-    cart.save(items);
+    const so = stockOf(p);
+    const max = Math.min(20, so === null || so === undefined ? 20 : Math.max(0, Number(so) || 0));
+    const cur = ex ? Math.max(1, Math.floor(Number(ex.qty) || 1)) : 0;
+    const next = Math.max(0, Math.min(max, cur + qty));
+    const added = Math.max(0, next - cur);
+    if (added) {
+      if (ex) ex.qty = next;
+      else items.push({ id: p.id, code: (v && v.sku) || p.code || '', name: p.name, size, color: (v && v.color) || '', variant_id: vid, qty: added, price: (v && v.price != null ? v.price : p.price) ?? null, image_url: (v && v.image_url) || p.image_url || '' });
+      cart.save(items);
+    }
+    return { added, left: Math.max(0, max - next), requested: qty, max };
   },
   setQty(idx: number, qty: number) { const items = cart.items(); if (!items[idx]) return; items[idx].qty = Math.max(1, Math.min(20, qty)); cart.save(items); },
   remove(idx: number) { const items = cart.items(); items.splice(idx, 1); cart.save(items); },
@@ -106,7 +114,7 @@ export function track(type: string, ref?: string, pixelEvent?: string | null, pi
 
 // ---- toast ----
 let toastMsg = '', toastTimer: any;
-export function toast(msg: string) { toastMsg = msg; emit(); clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastMsg = ''; emit(); }, 2200); }
+export function toast(msg: string) { if (!String(msg || '').trim()) return; toastMsg = msg; emit(); clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastMsg = ''; emit(); }, 2200); }
 export const getToast = () => toastMsg;
 
 // ---- theme ----

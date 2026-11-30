@@ -272,13 +272,23 @@ export class ProductPage implements OnInit, OnDestroy {
   touchEnd(e: TouchEvent) { const dx = e.changedTouches[0].clientX - this.swX, dy = e.changedTouches[0].clientY - this.swY; if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) { this.swiped = true; this.navImg(dx < 0 ? 1 : -1); } }
   imgClick() { if (this.swiped) { this.swiped = false; return; } this.zoom = this.cur; }
 
+  private adding = false;
   async add() {
-    if (this.isDead) return;
+    if (this.isDead || this.adding) return;
+    this.adding = true;
+    try { await this.add0(); } finally { this.adding = false; }
+  }
+  private async add0() {
+    const availStock = this.selV && this.selV.stock != null ? Number(this.selV.stock) : stockOf(this.p);
+    const avail = availStock == null ? 20 : Math.max(0, Number(availStock) || 0);
+    if (avail <= 0) { toast('لا يوجد مخزون متاح حاليًا'); return; }
     if ((Array.isArray(this.p.tags) ? this.p.tags : []).includes('card-only')) { try { const st = await api('/api/settings'); if (!st.xpay) { toast('هذا المنتج متاح بالدفع الإلكتروني فقط، والدفع الإلكتروني غير متاح حاليًا. يرجى المحاولة لاحقًا'); return; } } catch { /* let the server decide */ } }
     const v = this.selV ? { id: this.selV.id, color: this.selV.color, sku: this.selV.sku, price: this.price, image_url: this.selV.image_url || this.cur || (this.colorImgs[this.selColor] || this.baseImgs)[0] || this.p.image_url } : null;
-    cart.add(this.p, this.size, this.q, v);
-    track('add_to_cart', String(this.p.id), 'AddToCart', { content_ids: [String(this.p.id)], content_name: this.p.name, value: (Number(this.price) || 0) * this.q, currency: 'EGP' });
-    play('add'); toast('تمت الإضافة إلى السلة');
+    const r = cart.add({ ...this.p, stock: avail }, this.size, this.q, v);
+    if (r.added) {
+      track('add_to_cart', String(this.p.id), 'AddToCart', { content_ids: [String(this.p.id)], content_name: this.p.name, value: (Number(this.price) || 0) * r.added, currency: 'EGP' });
+      play('add'); toast(r.added < r.requested ? `أُضيف ${r.added} فقط؛ المتاح ${r.max} فقط` : 'تمت الإضافة إلى السلة');
+    } else toast(`المتاح ${r.max} فقط وكلها في سلتكم`);
   }
   async share() {
     const text = `${this.p.name}${this.p.code ? ' (الرمز ' + this.p.code + ')' : ''} من باندا كيدز`;

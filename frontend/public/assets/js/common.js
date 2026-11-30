@@ -202,7 +202,7 @@
   // ---- shared chrome: drawer, theme buttons ----
   // ---- announcement bar (storefront only) ----
   LM.announce = async function () {
-    if (location.pathname.includes('admin')) return;
+    if (location.pathname.includes('admin') || /^cpandapanel\./.test(location.hostname)) return;
     try {
       const d = await LM.api('/api/settings');
       if (!d.announcement) return;
@@ -295,7 +295,7 @@ LM.openMessenger = function (ev) {
 
 /* ===== Shared footer (stacked socials, all pages) ===== */
 (function () {
-  if (location.pathname.includes('admin')) return;
+  if (location.pathname.includes('admin') || /^cpandapanel\./.test(location.hostname)) return;
   const SOC = [
     { l: 'ماسنجر', u: '', c: 'soc-ms', h: LM.MSNGR_WEB, svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.36 2 2 6.13 2 11.7c0 2.91 1.19 5.44 3.14 7.17.16.14.26.35.26.57l.05 1.78c.02.57.61.94 1.13.71l1.98-.87c.17-.08.36-.09.54-.03.88.24 1.83.37 2.9.37 5.64 0 10-4.13 10-9.7S17.64 2 12 2zm5.98 7.46l-2.94 4.67c-.47.74-1.47.93-2.17.4l-2.34-1.75a.6.6 0 0 0-.72 0l-3.16 2.4c-.42.32-.97-.18-.69-.63l2.94-4.67c.47-.74 1.47-.93 2.17-.4l2.34 1.75c.2.15.51.15.72 0l3.16-2.4c.42-.32.97.18.69.63z"/></svg>' },
     { l: 'فيسبوك', u: '', c: 'soc-fb', h: '', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 22v-8h2.7l.4-3.2h-3.1V8.7c0-.9.3-1.6 1.6-1.6h1.7V4.2c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4.1v2.6H7.6V14h2.8v8h3.1z"/></svg>' },

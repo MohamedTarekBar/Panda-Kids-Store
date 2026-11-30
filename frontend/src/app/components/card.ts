@@ -34,16 +34,16 @@ export class PriceComponent {
         <img *ngIf="photo" [src]="ip.src" [attr.srcset]="ip.srcset || null" [attr.sizes]="ip.sizes || null" [attr.width]="ip.width || null" [attr.height]="ip.height || null" [attr.decoding]="ip.decoding || null" [alt]="p.name + ' | باندا كيدز مصر'" [attr.loading]="eager ? null : 'lazy'" [attr.fetchpriority]="eager ? 'high' : null" />
         <ng-container *ngIf="!photo">صورة المنتج</ng-container>
       </a>
-      <div *ngIf="oos || hot || low" class="pc-badges">
+      <div *ngIf="oos || hot" class="pc-badges">
         <span *ngIf="oos" class="oos-badge">نفدت الكمية</span>
         <span *ngIf="hot" class="hot-badge">الأكثر مبيعًا</span>
-        <span *ngIf="low" class="low-badge">الحق، فاضل {{ low }} بس</span>
       </div>
       <button class="icon-btn fav" [class.on]="on" aria-label="مفضلة" (click)="toggleFav($event)">
         <span [innerHTML]="(on ? 'heartFill' : 'heart') | icon"></span>
       </button>
     </div>
     <a [href]="href" class="nm">{{ p.name }}</a>
+    <div *ngIf="low && !oos" class="low-txt"><i aria-hidden="true"></i>الحق، فاضل {{ low }} بس</div>
     <div class="ct">{{ p.subcategory || p.category || '' }}<span *ngIf="p.code" style="color:var(--mute)"> · {{ p.code }}</span></div>
     <div *ngIf="colors.length > 0" style="display:flex;gap:var(--sp-8);margin:var(--sp-4) 0 var(--sp-6)">
       <button type="button" *ngFor="let c of colors" class="cdot" [class.on]="dot === c[0]" [attr.aria-label]="c[0]" [title]="c[0]" [style.background]="c[1] || '#ccc'" (click)="pickDot($event, c)"></button>
@@ -67,7 +67,7 @@ export class ProductCardComponent {
   get st() { return stockOf(this.p); }
   get oos() { const st = this.st; return st !== null && st <= 0; }
   get hot() { return !this.oos && !!this.p.is_best_seller; }
-  get low() { return !this.oos && !this.hot && lowStockLeft(this.p); }
+  get low() { return !this.oos && lowStockLeft(this.p); }
   get on() { return favs.has(this.p.id); }
   get colors(): [string, string][] {
     const m = new Map<string, string>();
@@ -90,7 +90,8 @@ export class ProductCardComponent {
   quickAdd(e: Event) {
     e.preventDefault(); e.stopPropagation();
     if (this.needsPick) { location.href = this.href; return; }
-    cart.add(this.p, this.sizesArr[0] || '', 1, null);
+    const r = cart.add(this.p, this.sizesArr[0] || '', 1, null);
+    if (!r.added) { toast(`المتاح ${r.max} فقط وكلها في سلتكم`); return; }
     play('add'); toast('تمت الإضافة إلى السلة');
     this.added = true; setTimeout(() => (this.added = false), 1400);
     try {
