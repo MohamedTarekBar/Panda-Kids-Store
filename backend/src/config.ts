@@ -44,6 +44,10 @@ const envSchema = z
     TOKEN_SECRET: z.string().default(''),
     /** Optional key that lets QA place non-counted test orders and preview hidden products. Empty = feature off. */
     TEST_PREVIEW_KEY: z.string().default(''),
+    /** Risk-based phone check at checkout: orders at or above this total need a verified phone (0 = off). */
+    OTP_ORDER_OVER: z.string().default('0'),
+    /** '1' = orders the fraud rules flagged for review also need a verified phone. */
+    OTP_ON_FLAGS: z.string().default('0'),
     SHIPPING_FEE: z.string().default('0'),
     MAX_ORDER_VALUE: z.string().default('20000'),
     REVIEW_ORDER_VALUE: z.string().default('5000'),
@@ -99,7 +103,7 @@ export interface AppConfig {
 }
 
 const LIVE_ENV_KEYS = [
-  'ADMIN_PASSWORD', 'TOKEN_SECRET', 'TEST_PREVIEW_KEY', 'SHIPPING_FEE', 'MAX_ORDER_VALUE', 'REVIEW_ORDER_VALUE', 'LOGIN_REQUIRED',
+  'ADMIN_PASSWORD', 'TOKEN_SECRET', 'TEST_PREVIEW_KEY', 'OTP_ORDER_OVER', 'OTP_ON_FLAGS', 'SHIPPING_FEE', 'MAX_ORDER_VALUE', 'REVIEW_ORDER_VALUE', 'LOGIN_REQUIRED',
   'DEMO_EMAIL', 'DEMO_CODE', 'GOOGLE_CLIENT_ID', 'FB_APP_ID', 'FB_APP_SECRET',
   'RESEND_API_KEY', 'OTP_EMAIL_FROM', 'WA_ACCESS_TOKEN', 'WA_PHONE_NUMBER_ID', 'WA_TEMPLATE_NAME',
   'WA_TEMPLATE_LANG', 'XPAY_SECRET_KEY', 'XPAY_WEBHOOK_SECRET', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID',

@@ -1,10 +1,12 @@
 // Order placement use case. Extracted from the POST /api/orders route handler: same rules, same order of checks,
 // same responses. Early exits return { status, body } instead of writing to the reply.
 import type { FastifyRequest } from 'fastify';
+import { consumeProof } from '../lib/phoneproof.js';
 import {
   Product, ProductVariant, Shipping, Customer, Order, OrderItem, CartLead, Event, nextId, nowUtc, settingGet,
 } from '../models.js';
 import {
+  waConfigured, mailConfigured,
   normPhone, digits, tooMany, clientIp, retryAfter, addrHash, ipFingerprint, validateCoupon, recordRedemption, tokOf,
   heldQty, sweepHolds, checkGuard, saveAddress, affByCode, cookieRef, recordAffOrder, buildCtx, evalRules, loadRules,
   onlineTypes, pinMismatch, authSoc, authRole, logActivity, tgNotify,
@@ -178,6 +180,18 @@ export class OrderService {
       }
       if (cardOnly && payMethod !== 'xpay') return out({ error: 'card_only_unavailable' }, 409);
 
+      // Risk-based phone check: decided here on the server from config + the order itself; the client cannot opt out.
+      let riskFlag = flagTxt;
+      {
+        const overT = Number(env.OTP_ORDER_OVER) || 0;
+        const reason = overT > 0 && total >= overT ? 'large_order' : (env.OTP_ON_FLAGS === '1' && fraud.length ? 'flagged' : '');
+        if (reason && !isTest) {
+          if (waConfigured(env) || mailConfigured(env)) {
+            const okPhone = await consumeProof(env.TOKEN_SECRET, b.phone_proof, 'order', phone);
+            if (!okPhone) return out({ error: 'otp_required', reason }, 403);
+          } else riskFlag = [flagTxt, 'مراجعة: طلب عالي الخطورة بدون تأكيد الموبايل (التأكيد غير متاح)'].filter(Boolean).join(' | ').slice(0, 300);
+        }
+      }
       const oid = await nextId('orders');
       await Order.create({
         id: oid, code, customer_name: name, phone, governorate: gov, address: addr, notes,
@@ -185,7 +199,7 @@ export class OrderService {
         lat: hasLoc ? lat : null, lng: hasLoc ? lng : null, address_type: addrType, delivery_window: delWindow,
         recipient_name: recName, alt_phone: altPhone || null, delivery_note: delNote,
         customer_id: custId, address_id: null, payment_method: payMethod, payment_status: payStatus,
-        device_id: dev || null, flag: flagTxt, shipping_pending: shippingPending ? 1 : 0,
+        device_id: dev || null, flag: riskFlag, shipping_pending: shippingPending ? 1 : 0,
         social_user_id: soc ? soc.id : null, pay_types: payTypes && payMethod === 'xpay' ? payTypes.join(',') : null,
         created_at: nowUtc(),
       });

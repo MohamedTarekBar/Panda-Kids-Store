@@ -2,6 +2,7 @@
 import { canCancel, cancelInfo } from '../lib/orderview.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { SocialUser, OtpCode, Order, OrderItem, Review, CustRequest, AddressHistory, Affiliate, AffOrder, AffClick, Coupon, nextId, nowUtc, settingGet } from '../models.js';
+import { issueProof, consumeProof, PROOF_PURPOSES, type ProofPurpose } from '../lib/phoneproof.js';
 import {
   normPhone, tooMany, clientIp, sha, mac, safeEq, authSoc, makeSocToken, upsertUser, saveGoogleProfile,
   waConfigured, mailConfigured, codeHash, newCode, sendWhatsApp, sendEmail, shortName,
@@ -110,9 +111,8 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
       return json(reply, { error: 'wrong_code' }, 400);
     }
     await OtpCode.updateOne({ id: r.id }, { $set: { used: 1 } });
-    const exp = now + 1800;
-    const sig = await mac(env.TOKEN_SECRET, 'ptok', `${phone}|${exp}`);
-    return json(reply, { ok: true, verified_token: `${phone}.${exp}.${sig}` });
+    const purpose = (PROOF_PURPOSES as readonly string[]).includes(String(b.purpose)) ? (b.purpose as ProofPurpose) : 'login';
+    return json(reply, { ok: true, verified_token: await issueProof(env.TOKEN_SECRET, phone, purpose, r.id), expires_in: 600 });
   });
 
   // POST /api/auth/email-send {email}
@@ -294,9 +294,8 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
   // POST /api/auth/phone-login {verified_token} -> session. The phone is proven by /api/otp/verify (WhatsApp/email code).
   app.post('/api/auth/phone-login', async (req, reply) => {
     if (await tooMany('phone_login', clientIp(req), 30, 3600)) return json(reply, { error: 'too_many' }, 429);
-    const [phone, exp, sig] = String((req.body as any)?.verified_token || '').split('.');
-    if (!/^01\d{9}$/.test(phone || '') || !exp || !sig || Number(exp) < Date.now() / 1000) return json(reply, { error: 'invalid' }, 400);
-    if (!safeEq(sig, await mac(env.TOKEN_SECRET, 'ptok', `${phone}|${exp}`))) return json(reply, { error: 'invalid' }, 400);
+    const phone = await consumeProof(env.TOKEN_SECRET, (req.body as any)?.verified_token, 'login');
+    if (!phone) return json(reply, { error: 'invalid' }, 400);
     const u = await upsertUser('phone', phone, '', '');
     await SocialUser.updateOne({ id: u.id }, { $set: { phone_verified: 1, phone } });
     return json(reply, { ok: true, token: await makeSocToken(env.TOKEN_SECRET, u.id), user: { name: u.name || '', email: '', provider: 'phone', phone } });

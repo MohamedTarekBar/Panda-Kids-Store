@@ -169,7 +169,7 @@ export const SocialUser = mongoose.model('SocialUser', new Schema({
 
 export const OtpCode = mongoose.model('OtpCode', new Schema({
   id: numId, phone: String, code_hash: String, channel: String,
-  tries: { type: Number, default: 0 }, used: { type: Number, default: 0 },
+  tries: { type: Number, default: 0 }, used: { type: Number, default: 0 }, consumed: { type: Number, default: 0 },
   exp: Number, created: Number,
 }, { collection: 'otp_codes', strict: false }));
 

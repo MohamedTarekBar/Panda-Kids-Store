@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { makeApp, tearDown, UA, type TestContext } from './helpers.js';
 import { makeSocToken, mac } from '../src/lib/auth.js';
-import { SocialUser } from '../src/models.js';
+import { issueProof } from '../src/lib/phoneproof.js';
+import { SocialUser, OtpCode } from '../src/models.js';
 
 let ctx: TestContext; const S = () => process.env.TOKEN_SECRET!;
 beforeAll(async () => { ctx = await makeApp(); await SocialUser.create({ id: 100, provider: 'email', sub: 'a@b.co', email: 'a@b.co', name: 'A' }); });
@@ -35,15 +36,28 @@ describe('phone login', () => {
     expect((await call('POST', '/api/auth/phone-login', undefined, { verified_token: '01012345678.9999999999.bad' })).statusCode).toBe(400);
     expect((await call('POST', '/api/auth/phone-login', undefined, {})).statusCode).toBe(400);
   });
-  it('a valid proof signs the phone in and marks it verified; an expired proof is refused', async () => {
-    const exp = Math.floor(Date.now() / 1000) + 600;
-    const proof = `01012345678.${exp}.${await mac(S(), 'ptok', `01012345678|${exp}`)}`;
+  const mkOtp = async (phone: string) => { const id = 9000 + Math.floor(Math.random() * 900000); await OtpCode.create({ id, phone, code_hash: 'x', channel: 'email', exp: 9999999999, created: 1, used: 1 }); return id; };
+  it('a valid proof signs the phone in once and marks it verified', async () => {
+    const proof = await issueProof(S(), '01012345678', 'login', await mkOtp('01012345678'));
     const r = await call('POST', '/api/auth/phone-login', undefined, { verified_token: proof });
     expect(r.statusCode).toBe(200); expect(r.json().user.provider).toBe('phone');
     expect((await call('GET', '/api/auth/me', r.json().token)).statusCode).toBe(200);
     expect((await SocialUser.findOne({ sub: '01012345678' }).lean() as any).phone_verified).toBe(1);
-    const e = Math.floor(Date.now() / 1000) - 5;
-    const old = `01012345678.${e}.${await mac(S(), 'ptok', `01012345678|${e}`)}`;
-    expect((await call('POST', '/api/auth/phone-login', undefined, { verified_token: old })).statusCode).toBe(400);
+    expect((await call('POST', '/api/auth/phone-login', undefined, { verified_token: proof })).statusCode).toBe(400); // single use
+  });
+  it('a proof for another purpose is refused', async () => {
+    const proof = await issueProof(S(), '01012345679', 'order', await mkOtp('01012345679'));
+    expect((await call('POST', '/api/auth/phone-login', undefined, { verified_token: proof })).statusCode).toBe(400);
+  });
+  it('a proof cannot be moved to another phone', async () => {
+    const proof = await issueProof(S(), '01012345670', 'login', await mkOtp('01012345670'));
+    const t = proof.split('.'); t[0] = '01099999999';
+    expect((await call('POST', '/api/auth/phone-login', undefined, { verified_token: t.join('.') })).statusCode).toBe(400);
+  });
+  it('an expired proof is refused', async () => {
+    const { consumeProof } = await import('../src/lib/phoneproof.js');
+    const id = await mkOtp('01012345671'); const e = Math.floor(Date.now() / 1000) - 5;
+    const old = `01012345671.${e}.login.${id}.${await mac(S(), 'ptok2', `01012345671|${e}|login|${id}`)}`;
+    expect(await consumeProof(S(), old, 'login')).toBeNull();
   });
 });
