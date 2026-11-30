@@ -4,7 +4,7 @@ import {
   BlockedCustomer, CouponRedemption, CustRequest, InventoryMovement, Order, OrderEvent, OrderItem,
   Product, ProductVariant, VendorSubOrder, Staff, Affiliate, AffOrder, nextId, nowUtc,
 } from '../../models.js';
-import { affEnabled, settleAff, stockV2, syncStock, sweepHolds, tgNotify, tokOf } from '../../lib/live.js';
+import { orderStillFits, affEnabled, settleAff, stockV2, syncStock, sweepHolds, tgNotify, tokOf } from '../../lib/live.js';
 import { area, body, json, query, type Env } from './_shared.js';
 
 export const ORDER_STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'returned_shipment', 'returned_customer', 'returned', 'canceled'];
@@ -67,6 +67,7 @@ export async function ordersAdminRoutes(app: FastifyInstance, env: Env) {
       const blocked: any[] = await BlockedCustomer.find({ active: 1 }).select('phone').lean();
       const blockedSet = new Set(blocked.map((b) => String(b.phone || '').replace(/[\s-]/g, '')));
       const history: any[] = ids.length ? await OrderEvent.find({ order_id: { $in: ids } }).sort({ id: -1 }).lean() : [];
+      const history_all = history;
       const affOn = await affEnabled();
       const affOrders: any[] = affOn && ids.length ? await AffOrder.find({ order_id: { $in: ids } }).lean() : [];
       const affById = new Map(affOrders.map((a) => [a.order_id, a]));
@@ -98,6 +99,18 @@ export async function ordersAdminRoutes(app: FastifyInstance, env: Env) {
         if (o.shipping_pending && FINAL_ST.includes(o.status)) {
           o.shipping_pending = 0;
           o.shipping_unset = 1;
+        }
+        if (o.status === 'canceled') {
+          const evs = history_all.filter((e) => e.order_id === o.id);
+          const ce = evs.find((e) => e.kind === 'status' && e.value === 'canceled');
+          if (ce) {
+            const by = String(ce.by || '');
+            o.cancel_by_type = by === 'system' ? 'system' : by.startsWith('customer') ? 'customer' : 'staff';
+            o.cancel_by = o.cancel_by_type === 'staff' ? vendorName(by) || by : null;
+            o.cancel_at = ce.created_at;
+            const note = evs.find((e) => (e.kind === 'cancel' || e.kind === 'note') && e.id > ce.id && String(e.value).startsWith('إلغاء'));
+            o.cancel_reason = (note ? String(note.value).replace(/^إلغاء[^:]*:\s*/, '') : o.cancel_reason) || null;
+          }
         }
         o.history = history.filter((e) => e.order_id === o.id).slice(0, 5).map(strip).reverse();
         const ao = affById.get(o.id);
@@ -248,6 +261,23 @@ export async function ordersAdminRoutes(app: FastifyInstance, env: Env) {
       }
       if (!ORDER_STATUSES.includes(b.status)) return json(reply, { error: 'bad status' }, 400);
 
+      // ---- reopen a cancelled order (COD only) ----
+      let reopenNote: string | null = null;
+      if (prev.status === 'canceled' && b.status !== 'canceled') {
+        if (!['new', 'confirmed'].includes(b.status)) return json(reply, { error: 'reopen_target' }, 400);
+        if (prev.payment_method && prev.payment_method !== 'cod') return json(reply, { error: 'reopen_online' }, 409);
+        const rr = String(b.reopen_reason || '').trim().slice(0, 300);
+        if (!rr) return json(reply, { error: 'reopen_reason_required' }, 400);
+        reopenNote = `إعادة فتح الطلب بعد الإلغاء (إلى ${b.status === 'new' ? 'جديد' : 'تم التأكيد'}): ${rr}`;
+      }
+      // confirming a COD order reserves stock: refuse when the lines no longer fit
+      if (b.status === 'confirmed' && prev.status !== 'confirmed' && (!prev.payment_method || prev.payment_method === 'cod')) {
+        if (!(await orderStillFits(oid))) {
+          await addEvent(oid, 'stock_short', 'لا يمكن تأكيد الطلب: المخزون المحجوز للطلبات المؤكدة لا يكفي حاليًا', a.user);
+          return json(reply, { error: 'stock_insufficient' }, 409);
+        }
+      }
+
       // ---- returns ----
       const isRetShip = b.status === 'returned_shipment';
       const isRetCust = b.status === 'returned_customer';
@@ -309,8 +339,15 @@ export async function ordersAdminRoutes(app: FastifyInstance, env: Env) {
         if (unpriced > 0) return json(reply, { error: 'price_required' }, 400);
       }
 
-      await Order.updateOne({ id: oid }, { $set: { status: b.status } });
+      const setDoc: any = { status: b.status };
+      if (b.status === 'canceled') { setDoc.cancel_reason = String(b.cancel_reason || '').trim().slice(0, 300) || null; setDoc.canceled_by = 'staff'; setDoc.canceled_at = nowUtc(); }
+      await Order.updateOne({ id: oid }, { $set: setDoc });
       await addEvent(oid, 'status', b.status, a.user);
+      if (b.status === 'canceled' && prev.status !== 'canceled' && setDoc.cancel_reason) await addEvent(oid, 'cancel', `إلغاء من الفريق: ${setDoc.cancel_reason}`, a.user);
+      if (reopenNote) {
+        await addEvent(oid, 'note', reopenNote, a.user);
+        await CouponRedemption.updateMany({ order_id: oid, status: 'canceled' }, { $set: { status: 'applied' } });
+      }
       if (unpaidOverride) {
         await addEvent(oid, 'payment_override', `تجاوز: الطلب غير مدفوع (${prev.payment_status || 'awaiting'}) وتم نقله إلى ${b.status}. السبب: ${unpaidOverride}`.slice(0, 300), a.user);
       }

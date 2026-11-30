@@ -234,7 +234,8 @@ function holdFilter(now = new Date()): any {
     $or: [{ stock_deducted: 0 }, { stock_deducted: null }, { stock_deducted: { $exists: false } }],
     $and: [{
       $or: [
-        { payment_method: null }, { payment_method: 'cod' }, { payment_method: { $exists: false } },
+        // COD holds only once the team confirmed it (a new COD order stays cancellable and holds nothing)
+        { status: 'confirmed', $or: [{ payment_method: null }, { payment_method: 'cod' }, { payment_method: { $exists: false } }] },
         { payment_status: 'paid' },
         // fawry pending: until pay_expires_at, else 25h from creation
         { payment_status: 'pending_fawry', $or: [{ pay_expires_at: { $gt: nowIso } }, { pay_expires_at: null, created_at: { $gt: fawryCutoffStr } }] },

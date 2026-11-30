@@ -2,14 +2,14 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import {
   Product, ProductVariant, Category, Shipping, Banner, Review, Customer, CustomerAddress,
-  Order, OrderItem, OrderEvent, Coupon, CartLead, Event, Image, nextId, nowUtc, settingGet, settingSet,
+  Order, OrderItem, OrderEvent, CouponRedemption, Coupon, CartLead, Event, Image, nextId, nowUtc, settingGet, settingSet,
 } from '../models.js';
 import {
   normPhone, digits, tooMany, clientIp, retryAfter, addrHash, ipFingerprint,
   validateCoupon, couponOffered, recordRedemption, tokOf, heldQty, heldMap, sweepHolds,
   checkGuard, saveAddress, affByCode, cookieRef, recordAffOrder, buildCtx, evalRules, loadRules,
   onlineTypes, pinMismatch, authSoc, authRole, loadOverrides, loadOverrideText, themeVersion, themeToCss, themeValidate,
-  logActivity, tgNotify,
+  logActivity, tgNotify, settleAff,
 } from '../lib/live.js';
 
 export const TP_KEY = 'tp-7k3q9x2m';
@@ -177,6 +177,10 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
     } catch { return json(reply, { offer: false }); }
   });
 
+  // Customer self-cancel: only a new, unpaid COD order with no stock deducted.
+  const canCancel = (o: any) => o.status === 'new' && (!o.payment_method || o.payment_method === 'cod') && !['paid'].includes(String(o.payment_status || '')) && !o.stock_deducted;
+  const CANCEL_REASONS = ['لم أعد بحاجة إلى الطلب', 'أرغب في تغيير المنتجات', 'أرغب في تغيير بيانات التوصيل', 'مدة التوصيل غير مناسبة', 'أخرى'];
+
   // GET /api/track?t=<token> | ?code= (signed-in) - guest order tracking
   const TRACK_LABELS: Record<string, string> = { new: 'تم استلام الطلب وجارٍ مراجعته', confirmed: 'تم تأكيد الطلب وجارٍ تجهيزه', shipped: 'في الطريق إليكم', delivered: 'تم التسليم', returned: 'تم تسجيل الطلب كمرتجع', returned_shipment: 'عادت الشحنة إلينا ولم يتم تسليمها', returned_customer: 'تم استلام المرتجع', canceled: 'ملغي' };
   app.get('/api/track', async (req: FastifyRequest, reply) => {
@@ -212,8 +216,48 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
         if (['canceled', 'returned', 'returned_shipment', 'returned_customer'].includes(o.status)) ps = ps === 'paid' ? 'cancelled_paid' : 'cancelled';
         pay = { method: 'xpay', status: ps, fawry_ref: ps === 'pending_fawry' || ps === 'expired' ? ref : '', expires_at: ps === 'pending_fawry' ? exp : '', note };
       }
-      return json(reply, { pay, shipping_pending: !!sp, code: o.code, status: o.status, status_label: TRACK_LABELS[o.status] || o.status, total: o.total, subtotal: o.subtotal, discount: o.discount || 0, shipping_fee: sp ? null : o.shipping_fee, created_at: o.created_at, tracking_number: o.tracking_number || '', timeline: timeline.map((x) => ({ status: x.status, label: x.label, at: x.at })), items: its });
+      return json(reply, { pay, can_cancel: canCancel(o), shipping_pending: !!sp, code: o.code, status: o.status, status_label: TRACK_LABELS[o.status] || o.status, total: o.total, subtotal: o.subtotal, discount: o.discount || 0, shipping_fee: sp ? null : o.shipping_fee, created_at: o.created_at, tracking_number: o.tracking_number || '', timeline: timeline.map((x) => ({ status: x.status, label: x.label, at: x.at })), items: its });
     } catch (e) { (req as any).log?.error?.(e); return json(reply, { error: 'db unavailable' }, 503); }
+  });
+
+
+  // POST /api/cancel-order {t | code, reason, details} - customer cancels an unconfirmed order. Idempotent; never touches confirmed orders.
+  app.post('/api/cancel-order', async (req: FastifyRequest, reply) => {
+    const b: any = req.body && typeof req.body === 'object' ? req.body : null;
+    if (!b) return json(reply, { error: 'bad json' }, 400);
+    if (await tooMany('cancel_ip', clientIp(req), 15, 600)) return json(reply, { error: 'rate_limited' }, 429);
+    const t = String(b.t || '').trim(), code = String(b.code || '').trim().slice(0, 30);
+    const reason = String(b.reason || '').trim().slice(0, 80);
+    const details = String(b.details || '').trim().slice(0, 300);
+    if (!CANCEL_REASONS.includes(reason)) return json(reply, { error: 'reason_required' }, 400);
+    if (reason === 'أخرى' && details.length < 5) return json(reply, { error: 'reason_required' }, 400);
+    try {
+      let o: any = null;
+      if (/^[A-Za-z0-9_-]{22}$/.test(t)) o = await Order.findOne({ track_token: t }).lean();
+      else if (code) {
+        const soc = await authSoc(req, env.ADMIN_PASSWORD);
+        if (soc) o = await Order.findOne({ code, social_user_id: soc.id }).lean();
+      }
+      if (!o) return json(reply, { error: 'not_found' }, 404);
+      if (o.status === 'canceled') return json(reply, { ok: true, status: 'canceled', already: true });
+      if (o.status !== 'new') return json(reply, { error: 'already_confirmed' }, 409);
+      if (o.payment_method && o.payment_method !== 'cod') return json(reply, { error: 'online_payment' }, 409);
+      if (o.stock_deducted) return json(reply, { error: 'staff_review' }, 409);
+      if (!canCancel(o)) return json(reply, { error: 'order_changed' }, 409);
+      // atomic claim: only the first of several concurrent cancels wins
+      const claim = await Order.updateOne({ id: o.id, status: 'new' }, { $set: { status: 'canceled', cancel_reason: reason, cancel_details: details, canceled_at: nowUtc(), canceled_by: 'customer', updated_at: nowUtc() } });
+      if (!claim.modifiedCount) {
+        const now: any = await Order.findOne({ id: o.id }).lean();
+        return now && now.status === 'canceled' ? json(reply, { ok: true, status: 'canceled', already: true }) : json(reply, { error: 'order_changed' }, 409);
+      }
+      await OrderEvent.create({ id: await nextId('order_events'), order_id: o.id, kind: 'status', value: 'canceled', by: 'customer:' + (o.social_user_id || 'guest'), created_at: nowUtc() });
+      await OrderEvent.create({ id: await nextId('order_events'), order_id: o.id, kind: 'cancel', value: ('إلغاء من العميل: ' + reason + (details ? ' | ' + details : '')).slice(0, 500), by: 'customer', created_at: nowUtc() });
+      await CouponRedemption.updateMany({ order_id: o.id, status: { $ne: 'canceled' } }, { $set: { status: 'canceled' } });
+      await settleAff(o.id, 'canceled');
+      void logActivity('العميل', '', 'order', 'customer_cancel', o.code, `إلغاء من العميل: ${reason}`);
+      void tgNotify(`❌ العميل ألغى الطلب ${o.code} (${reason})`);
+      return json(reply, { ok: true, status: 'canceled' });
+    } catch (e) { (req as any).log?.error?.(e); return json(reply, { error: 'unavailable' }, 503); }
   });
 
   // POST /api/orders - place an order (guest COD/InstaPay, or signed-in; online payment when enabled)
