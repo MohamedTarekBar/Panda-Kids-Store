@@ -155,6 +155,11 @@ export class SignInComponent implements OnInit {
     if (rec && /^01[0125]\d{8}$/.test(normPhone(rec.phone || ''))) { this.welcomeThen(d.user); return; }
     this.name = (rec && rec.name) || (d.user && d.user.name) || ''; this.phone = (d.user && d.user.provider === 'phone' && d.user.phone) || ''; this.phoneLocked = !!this.phone; this.step = 1; this.ferr = '';
     this.addr = { ...EMPTY_ADDR, ...((prof && prof.delivery) || {}) };
+    const sc: any = store.get('panda_save_consent', null as any); // set only after the customer ticked the consent box after an order
+    if (sc && Date.now() - Number(sc.at || 0) < 36e5 && (!this.phone || ph0(sc.p) === this.phone)) {
+      if (!this.name) this.name = String(sc.n || ''); if (!this.phone) this.phone = ph0(sc.p);
+      if (!this.addr.gov) this.addr = { ...this.addr, gov: sc.g || '', city: sc.c || '', addr: sc.a || '', bld: sc.b || '', floor: sc.f || '', apt: sc.ap || '', landmark: sc.l || '' };
+    }
     this.pending = d; this.paint();
   }
   async save(skipAddr: boolean) {
@@ -170,7 +175,7 @@ export class SignInComponent implements OnInit {
     if (!skipAddr) body.delivery = { ...a, name, phone, other: false };
     try {
       await api('/api/auth/profile', { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.pending.token }, body: JSON.stringify(body) });
-      store.set(DRAFT, null);
+      store.set(DRAFT, null); store.set('panda_save_consent', null);
       this.welcomeThen({ ...this.pending.user, name: this.pending.user.name || name });
     } catch { this.ferr = 'تعذّر حفظ البيانات. يرجى المحاولة مرة أخرى'; }
     this.busy = false; this.paint();
@@ -183,6 +188,8 @@ export class SignInComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef);
   private paint() { try { this.cdr.detectChanges(); } catch { /* destroyed */ } }
   ngOnInit() {
+    const sc0: any = store.get('panda_save_consent', null as any);
+    if (sc0 && Date.now() - Number(sc0.at || 0) < 36e5 && !this.pphone) this.pphone = ph0(sc0.p);
     const r = this.resume;
     const dr: any = store.get(DRAFT, null as any);
     if (r && r.token && dr && dr.token === r.token && dr.at && Date.now() - Number(dr.at) < 24 * 36e5) {

@@ -17,7 +17,8 @@ import { loginRequired } from '../routes/authcust.js';
 export const isTestKey = (env: { TEST_PREVIEW_KEY?: string }, v: unknown) => !!env.TEST_PREVIEW_KEY && typeof v === 'string' && v === env.TEST_PREVIEW_KEY;
 export interface OrderResult { status: number; body: unknown }
 const out = (body: unknown, status = 200): OrderResult => ({ status, body });
-const clean = (s: unknown, n = 200) => String(s ?? '').trim().slice(0, n);
+/** Text field: only strings and numbers count; objects/arrays become empty so '[object Object]' is never stored. */
+const clean = (s: unknown, n = 200) => (typeof s === 'string' || typeof s === 'number' ? String(s).trim().slice(0, n) : '');
 
 export class OrderService {
   constructor(private readonly env: any) {}
@@ -267,6 +268,7 @@ export class OrderService {
       for (const it of items) {
         const qty = Number(it.qty);
         if (!Number.isInteger(qty) || qty < 1 || qty > 20) return out({ error: 'bad_quantity', product_id: it.product_id }, 400);
+        if (!Number.isInteger(Number(it.product_id)) || it.product_id === '' || it.product_id === null) return out({ error: 'unknown product ' + String(it.product_id).slice(0, 20) }, 400);
         const p: any = await Product.findOne({ id: Number(it.product_id), active: 1, status: 'live' }).lean();
         if (!p) return out({ error: 'unknown product ' + it.product_id }, 400);
         if (/card-only/i.test(String(p.tags || ''))) cardOnly = true;

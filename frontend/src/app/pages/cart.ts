@@ -70,7 +70,9 @@ export class PayHandoffComponent implements OnInit, OnDestroy {
   <div class="glass ok-panel" style="margin-top:var(--sp-24)">
     <div class="ok-ic"><pk-check /></div>
     <h2 style="margin-top:var(--sp-14)">تم استلام طلبكم!</h2>
-    <div *ngIf="reg" class="glass" style="margin-top:var(--sp-12);padding:var(--sp-14);text-align:center"><b>سجّلوا لمتابعة طلباتكم</b><div class="tag" style="margin:var(--sp-4) 0 var(--sp-10)">الحساب يحفظ بياناتكم ويسهّل متابعة الطلبات وإعادة الطلب.</div><a class="btn ghost" href="/login">تسجيل الدخول أو إنشاء حساب</a></div>
+    <div *ngIf="reg" class="glass" style="margin-top:var(--sp-12);padding:var(--sp-14);text-align:center"><b>احفظوا بياناتكم لطلبكم الجاي</b><div class="tag" style="margin:var(--sp-4) 0 var(--sp-10)">الحساب يحفظ بياناتكم ويسهّل متابعة الطلبات وإعادة الطلب.</div>
+      <label style="display:flex;gap:8px;align-items:flex-start;text-align:right;margin-bottom:var(--sp-10);min-height:44px"><input type="checkbox" style="width:24px;height:24px;flex:none" [checked]="consent" (change)="consent = $any($event.target).checked" /><span class="tag" style="margin:0">أوافق على حفظ اسمي ورقم موبايلي وعنواني في حساب باسمي. يمكنني حذف الحساب في أي وقت.</span></label>
+      <button type="button" class="btn ghost" style="width:100%;max-width:320px" [disabled]="!consent" (click)="saveData()">حفظ بياناتي</button></div>
     <div class="code">{{ d.code }}</div>
     <div *ngIf="ip" style="text-align:right;background:var(--card);border:var(--size-1) solid var(--line);border-radius:var(--r-16);padding:var(--sp-16);margin-top:var(--sp-16);max-width:var(--size-420);margin-inline:auto">
       <div style="font-weight:var(--fw-bold);margin-bottom:var(--sp-8)">أكملوا الدفع عبر إنستاباي</div>
@@ -99,6 +101,13 @@ export class DoneComponent implements OnInit {
   @Input() d: any;
   @Input() instapay: any = null;
   reg = false;
+  consent = false;
+  /** Explicit consent first: only then is the order's contact data handed to the sign-in screen (nothing is created until the phone is verified there). */
+  saveData() {
+    if (!this.consent) return;
+    try { const g: any = store.get('panda_guest', null as any); if (g) store.set('panda_save_consent', { n: g.n, p: g.p, g: g.g, c: g.c, a: g.a, b: g.b, f: g.f, ap: g.ap, l: g.l, at: Date.now() }); } catch { /* ignore */ }
+    location.assign('/login?next=/account');
+  }
   linkT = 'نسخ الرابط';
   money = money;
   get ip() { return this.d.payment && this.d.payment.method === 'instapay' ? this.d.payment : null; }
@@ -295,6 +304,18 @@ export class DoneComponent implements OnInit {
               <div *ngIf="cfg.min > 0" class="sumrow"><span>مدة التوصيل المتوقعة</span><b>من {{ w.from }} إلى {{ w.to }}</b></div>
               <div class="sumrow total"><span>{{ fee == null ? 'إجمالي المنتجات' : (ck.pay === 'xpay' || ck.pay === 'instapay' ? 'المبلغ المطلوب دفعه' : 'الإجمالي عند الاستلام') }}</span><b>{{ total == null ? 'سيتم تأكيد السعر عند التواصل' : money(total) }}</b></div>
               <div *ngIf="fee == null && !unknown" class="tag">لم تُسجَّل مصاريف الشحن لمحافظتكم بعد، وسنتصل بكم لتأكيدها قبل الشحن. لا يُدفع أي مبلغ قبل ذلك.</div>
+            </div>
+            <div *ngIf="otp" class="glass" role="dialog" aria-label="تأكيد رقم الموبايل" style="margin-top:var(--sp-14);padding:var(--sp-14);text-align:center">
+              <b>نأكد رقم موبايلكم أولًا</b>
+              <p class="tag" style="margin:var(--sp-4) 0 var(--sp-10)">للطلبات الكبيرة نرسل رمزًا من 6 أرقام إلى <bdi dir="ltr">{{ ck.phone }}</bdi> قبل تأكيد الطلب. سلتكم وبياناتكم محفوظة.</p>
+              <button *ngIf="!otp.sent" type="button" class="btn full" style="min-height:44px" [disabled]="otp.busy" (click)="otpSend()">{{ otp.busy ? 'جارٍ الإرسال...' : 'أرسلوا لي الرمز' }}</button>
+              <ng-container *ngIf="otp.sent">
+                <input type="text" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code" autofocus aria-label="رمز التأكيد" style="font-size:16px;min-height:44px;width:100%;max-width:320px;text-align:center;letter-spacing:4px" [value]="otp.code" (input)="otpCode($event)" />
+                <button type="button" class="btn full" style="min-height:44px;margin-top:8px" [disabled]="otp.busy || otp.code.length !== 6" (click)="otpVerify()">{{ otp.busy ? 'جارٍ التأكيد...' : 'تأكيد وإتمام الطلب' }}</button>
+                <button type="button" class="linkbtn" style="min-height:44px" [disabled]="otp.busy || otp.left > 0" (click)="otpSend()">{{ otp.left > 0 ? 'إعادة الإرسال بعد ' + otp.left + ' ثانية' : 'أعد الإرسال' }}</button>
+              </ng-container>
+              <div *ngIf="otp.err" class="si-err" role="alert">{{ otp.err }}</div>
+              <button type="button" class="linkbtn" style="min-height:44px" (click)="otpCancel()">رجوع لتعديل الطلب</button>
             </div>
             <button class="btn full" [disabled]="busy || coBlocked.length > 0" style="margin-top:var(--sp-14);min-height:var(--ctl-h);font-size:var(--fs-md)" (click)="submit()">{{ busy ? 'جارٍ إرسال الطلب...' : ck.pay === 'xpay' ? 'تأكيد الطلب والدفع إلكترونيًا' : 'تأكيد الطلب' }}</button>
             <button class="wz-back" (click)="set({ step: 1 }); scrollTop()">العودة لتعديل البيانات</button>
@@ -572,6 +593,24 @@ export class CartPage implements OnInit, OnDestroy, DoCheck {
 
   normAlt() { return normPhone(String(this.ck.alt || '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776)).replace(/\D/g, '')); }
   altIn(e: Event) { const t = e.target as HTMLInputElement; const v = String(t.value).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776)).replace(/\D/g, ''); if (v !== t.value) t.value = v; this.set({ alt: v }); }
+  // Risk-based phone check: the server asks for a code only for large or flagged orders.
+  otp: any = null; proof = '';
+  async otpSend() {
+    const o = this.otp; if (!o || o.busy) return; o.busy = true; o.err = '';
+    try { await api('/api/otp/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: normPhone(this.ck.phone), email: (this.ck.email || '').trim() || undefined, purpose: 'order' }) }); o.sent = true; o.left = 60; clearInterval(o.t); o.t = setInterval(() => { o.left = Math.max(0, o.left - 1); if (!o.left) clearInterval(o.t); }, 1000); }
+    catch (e: any) { o.err = ({ wait: 'يرجى الانتظار دقيقة قبل طلب رمز جديد', too_many: 'محاولات كثيرة. يرجى المحاولة لاحقًا', otp_unavailable: 'تعذّر إرسال الرمز حاليًا. تواصلوا معنا عبر واتساب', send_failed: 'تعذّر إرسال الرمز. حاولوا مرة أخرى' } as any)[e.message] || 'تعذّر إرسال الرمز'; if (e.message === 'wait') o.sent = true; }
+    o.busy = false;
+  }
+  otpCode(e: Event) { const o = this.otp; const v = String((e.target as HTMLInputElement).value).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776)).replace(/\D/g, '').slice(0, 6); (e.target as HTMLInputElement).value = v; o.code = v; o.err = ''; if (v.length === 6) this.otpVerify(); }
+  async otpVerify() {
+    const o = this.otp; if (!o || o.busy || o.code.length !== 6) return; o.busy = true; o.err = '';
+    try {
+      const v: any = await api('/api/otp/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: normPhone(this.ck.phone), code: o.code, purpose: 'order' }) });
+      this.proof = v.verified_token; clearInterval(o.t); this.otp = null; this.lock = false; this.submit(); return;
+    } catch (e: any) { o.err = ({ wrong_code: 'الرمز غير صحيح', expired: 'انتهت صلاحية الرمز. اطلبوا رمزًا جديدًا', too_many_tries: 'محاولات كثيرة. اطلبوا رمزًا جديدًا', too_many: 'محاولات كثيرة. يرجى المحاولة لاحقًا' } as any)[e.message] || 'تعذّر التحقق من الرمز'; o.code = ''; }
+    o.busy = false;
+  }
+  otpCancel() { if (this.otp) clearInterval(this.otp.t); this.otp = null; }
   async submit() {
     if (this.lock) return; this.lock = true;
     if (this.closedGov(this.ck.gov)) { this.lock = false; this.set({ step: 1 }); toast(`نعتذر، لا يتوفر التوصيل إلى ${this.ck.gov} حاليًا`); return; }
@@ -579,7 +618,7 @@ export class CartPage implements OnInit, OnDestroy, DoCheck {
     this.busy = true; this.fire('order_submitted');
     const ck = this.ck; const fee = this.fee; const total = this.total;
     const body = {
-      tp: (() => { try { return sessionStorage.getItem('pk_tp') || undefined; } catch { return undefined; } })(), customer_name: ck.name, phone: ck.phone, email: ((this.emailLocked ? this.acct.user.email : ck.email) || '').trim() || undefined, governorate: ck.gov, address: this.fullAddr(), notes: ck.notes, expected_total: total == null || fee == null ? undefined : total,
+      phone_proof: this.proof || undefined, tp: (() => { try { return sessionStorage.getItem('pk_tp') || undefined; } catch { return undefined; } })(), customer_name: ck.name, phone: ck.phone, email: ((this.emailLocked ? this.acct.user.email : ck.email) || '').trim() || undefined, governorate: ck.gov, address: this.fullAddr(), notes: ck.notes, expected_total: total == null || fee == null ? undefined : total,
       address_type: ck.at, delivery_window: ck.win, lat: ck.pin ? ck.pin.lat : undefined, lng: ck.pin ? ck.pin.lng : undefined,
       coupon: this.coupon ? this.coupon.code : undefined, website: this.honeyText || '', t: Date.now() - this.t0,
       items: cart.items().map((i: any) => ({ product_id: i.id, variant_id: i.variant_id ?? undefined, size: i.size, qty: i.qty })),
@@ -613,6 +652,7 @@ export class CartPage implements OnInit, OnDestroy, DoCheck {
       this.busy = false; this.lock = false;
       const d = err.data || {}, e = d.error;
       const refresh = () => this.loadStock().then((m) => { this.stock = m; this.reconcile(m); });
+      if (e === 'otp_required') { this.proof = ''; this.otp = { sent: false, code: '', err: '', busy: false, left: 0, t: null }; return; }
       if (e === 'out_of_stock') { toast(`الكمية المطلوبة غير متوفرة: «${d.product}»${d.color ? ' | اللون: ' + d.color : ''}${d.size ? ' | المقاس: ' + d.size : ''} | المتاح حاليًا ${d.left} قطعة فقط. يرجى تعديل الكمية من السلة`); return refresh(); }
       if (String(e || '').startsWith('unknown product')) { toast('يوجد منتج في السلة غير متاح حاليًا. يرجى إزالته ثم المحاولة مجددًا'); return refresh(); }
       if (e === 'unknown variant') return toast('تغيّر لون أو مقاس أحد المنتجات في السلة. يرجى مراجعة السلة والمحاولة مجددًا');
