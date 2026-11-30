@@ -210,10 +210,11 @@ export class DoneComponent implements OnInit {
               </div>
               <div class="tag" style="margin:calc(var(--sp-4) * -1) 0 var(--sp-14)">نستخدم الموقع لاختيار المحافظة وتسهيل وصول المندوب. يبقى الموقع لدى باندا كيدز فقط ولا نشاركه مع أي خدمة خارجية. الشارع ورقم العمارة تكتبونهما بأنفسكم أدناه، ويمكنكم تخطي الخريطة وإدخال العنوان يدويًا.</div>
               <div class="ck-grid">
-                <ng-container *ngIf="!knownNP">
-                  <div class="field full" [class.invalid]="bad.name"><label>الاسم بالكامل</label><input data-f="name" type="text" autocomplete="name" enterkeyhint="next" [value]="ck.name" (input)="set({ name: inp($event) })" (blur)="touch('name')" /><div class="err">{{ msg.name }}</div></div>
+                <div *ngIf="knownNP && !npEdit" class="field full" style="display:flex;align-items:center;justify-content:space-between;gap:var(--sp-10)"><span><b>{{ ck.name }}</b> · <span dir="ltr">{{ ck.phone }}</span></span><button type="button" class="btn ghost" (click)="npEdit = true">تعديل</button></div>
+                <ng-container *ngIf="!knownNP || npEdit">
+                  <div class="field full" [class.invalid]="bad.name"><label>الاسم بالكامل</label><input data-f="name" type="text" autocomplete="name" enterkeyhint="next" [value]="ck.name" (input)="npEdit = true; set({ name: inp($event) })" (blur)="touch('name')" /><div class="err">{{ msg.name }}</div></div>
                   <div class="field full" [class.invalid]="bad.phone"><label>رقم الهاتف</label>
-                    <input type="tel" inputmode="tel" autocomplete="tel-national" enterkeyhint="next" placeholder="01xxxxxxxxx" dir="ltr" style="text-align:right" [value]="ck.phone" (input)="phoneInput($event)" (blur)="touch('phone')" />
+                    <input type="tel" inputmode="tel" autocomplete="tel-national" enterkeyhint="next" placeholder="01xxxxxxxxx" dir="ltr" style="text-align:right" [value]="ck.phone" (input)="npEdit = true; phoneInput($event)" (blur)="touch('phone')" />
                     <div class="err">{{ msg.phone }}</div>
                     <div class="wz-note" style="margin-top:var(--sp-4)">سنتصل بكم على هذا الرقم لتأكيد الطلب وعند التوصيل.</div>
                   </div>
@@ -355,6 +356,7 @@ export class CartPage implements OnInit, OnDestroy {
   get gated() { return this.acct.need && !this.acct.user; }
   get emailLocked() { return !!(this.acct.user && this.acct.user.email); }
   get hasPa() { return !!(this.pa.home || this.pa.work); }
+  npEdit = false;
   get knownNP() { return !!(this.acct.user && this.ck.name && this.ck.name.trim().length >= 2 && /^01[0125]\d{8}$/.test(normPhone(this.ck.phone))); }
   get welcomeUsed() { return !this.welcomeOk; }
   get coAny() { return this.items.some((it: any) => { const pr = this.crossAll.find((x) => x.id === it.id); return !!pr && String(typeof pr.tags === 'string' ? pr.tags : JSON.stringify(pr.tags || [])).includes('card-only'); }); }

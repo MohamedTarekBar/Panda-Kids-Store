@@ -18,8 +18,8 @@ export const DEL_REASONS = ['لم أعد أستخدم الحساب', 'مخاوف
 export const DISPUTE_REASONS = ['المنتج لم يصل', 'المنتج تالف أو به عيب', 'المنتج مختلف عن الوصف', 'منتج ناقص من الطلب', 'مبلغ غير صحيح', 'أخرى'];
 
 const demoOn = (env: any) => !!(env.DEMO_EMAIL && env.DEMO_CODE);
-const authEnabled = (env: any) => !!(demoOn(env) || env.GOOGLE_CLIENT_ID || (env.RESEND_API_KEY && env.OTP_EMAIL_FROM));
-const loginRequired = (env: any) => env.LOGIN_REQUIRED === '1' && authEnabled(env);
+export const authEnabled = (env: any) => !!(demoOn(env) || env.GOOGLE_CLIENT_ID || (env.RESEND_API_KEY && env.OTP_EMAIL_FROM));
+export const loginRequired = (env: any) => env.LOGIN_REQUIRED === '1' && authEnabled(env);
 const isDemoEmail = (env: any, email: string) => !!(env.DEMO_EMAIL && env.DEMO_CODE && email === String(env.DEMO_EMAIL).toLowerCase());
 async function sameSecret(a: string, b: string) { return (await sha('cmp|' + a)) === (await sha('cmp|' + b)); }
 

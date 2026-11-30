@@ -1,4 +1,5 @@
 // Public storefront API, ported 1:1 from the live store's functions/api/*.js (same paths, same shapes).
+import { loginRequired } from './authcust.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import {
   Product, ProductVariant, Category, Shipping, Banner, Review, Customer, CustomerAddress,
@@ -266,6 +267,7 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
     let b: any;
     try { b = typeof req.body === 'object' ? req.body : JSON.parse(String(req.body)); } catch { return json(reply, { error: 'bad json' }, 400); }
     const soc = await authSoc(req, env.ADMIN_PASSWORD);
+    if (!soc && loginRequired(env)) return json(reply, { error: 'login_required' }, 401);
     const name = clean(b.customer_name, 100);
     const phone = normPhone(b.phone);
     const gov = clean(b.governorate, 60), addr = clean(b.address, 300), notes = clean(b.notes, 500);
