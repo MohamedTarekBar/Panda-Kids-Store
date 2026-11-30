@@ -17,6 +17,7 @@
     "restore": "node dist/scripts/backup.js restore"
   },
   "dependencies": {
+    "@fastify/compress": "^9.3.1",
     "@fastify/cors": "^10.0.2",
     "@fastify/multipart": "^9.0.3",
     "bcryptjs": "^2.4.3",

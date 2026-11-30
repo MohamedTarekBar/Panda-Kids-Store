@@ -1,3 +1,4 @@
+import compress from '@fastify/compress';
 import { PROBE_PATH, SPA_ROUTES, NOT_FOUND_BODY } from './lib/spa-routes.js';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import multipart from '@fastify/multipart';
@@ -26,7 +27,7 @@ import { buildSpec, collectRoutes, docsHtml } from './openapi.js';
 
 /** Content-Security-Policy: same-origin by default, with the third-party scripts the storefront really uses (Google/Facebook sign-in, map tiles, TikTok pixel). */
 export const CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://connect.facebook.net https://unpkg.com https://cdn.sheetjs.com https://analytics.tiktok.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://accounts.google.com; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://*.facebook.com https://analytics.tiktok.com; frame-src https://accounts.google.com https://*.facebook.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
+  "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://connect.facebook.net https://unpkg.com https://cdn.sheetjs.com https://analytics.tiktok.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://accounts.google.com; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://*.facebook.com https://analytics.tiktok.com; frame-src https://accounts.google.com https://*.facebook.com; object-src 'none'; form-action 'self' https://accounts.google.com; base-uri 'self'; frame-ancestors 'self'";
 
 const PUBLIC_READS = /^\/api\/(products|categories|banners|search|img)(\/|$)/;
 const GOOD_BOT =
@@ -104,6 +105,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
 
 
   const routeList = collectRoutes(app);
+  await app.register(compress, { global: true, threshold: 1024, encodings: ['br', 'gzip'] }); // text assets and JSON only; images are skipped by content type
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
 
   const allowedOrigins = new Set([config.storeUrl, ...config.corsOrigins]);

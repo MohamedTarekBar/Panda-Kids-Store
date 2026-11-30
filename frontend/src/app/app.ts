@@ -88,7 +88,7 @@ export const loadBrand = async () => { try { const s = await api('/api/settings'
     <a href="/login" [class.on]="path === '/login' || path === '/track'" [attr.aria-current]="path === '/login' || path === '/track' ? 'page' : null"><span [innerHTML]="'user' | icon"></span><em>حسابي</em></a>
   </nav>
   <div class="drawer-ov" [class.open]="drawerOpen" (click)="drawerOpen = false"></div>
-  <aside class="drawer" [class.open]="drawerOpen" [attr.aria-hidden]="drawerOpen ? null : 'true'">
+  <aside class="drawer" [class.open]="drawerOpen" [attr.aria-hidden]="drawerOpen ? null : 'true'" [attr.inert]="drawerOpen ? null : ''">
     <a href="/" (click)="drawerOpen = false">الرئيسية</a>
     <ng-container *ngFor="let c of cats">
       <a [href]="shopUrl(c.name)" (click)="drawerOpen = false">{{ c.name }}</a>
