@@ -6,10 +6,12 @@ export default defineConfig({
   timeout: 45_000,
   retries: process.env.CI ? 1 : 0,
   reporter: [['list']],
+  projects: [
+    { name: 'mobile', use: { ...devices['iPhone 13'], browserName: 'chromium' } },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], browserName: 'chromium' } },
+  ],
   use: {
     baseURL: process.env.BASE_URL || 'http://localhost:4000',
-    ...devices['iPhone 13'],
-    browserName: 'chromium',
     locale: 'ar-EG',
     screenshot: 'only-on-failure',
     launchOptions: process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {},

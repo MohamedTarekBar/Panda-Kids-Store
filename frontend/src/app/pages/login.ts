@@ -7,6 +7,7 @@ import { setHead } from '../lib/data';
 import { authUser, authHeader, clearAuth, signOutAll, authToken } from '../lib/auth';
 import { AccountPage } from './account';
 import { SignInComponent } from '../components/sign-in';
+import { safeNext } from '../lib/next';
 
 const ST: Record<string, string> = { new: 'جديد', confirmed: 'مؤكد', shipped: 'في الطريق', delivered: 'تم التسليم', canceled: 'ملغي' };
 
@@ -19,11 +20,11 @@ const ST: Record<string, string> = { new: 'جديد', confirmed: 'مؤكد', shi
   <main *ngIf="user && needsPhone === null" class="wrap"><p class="tag">جارٍ تحميل الحساب...</p></main>
   <main *ngIf="!user || needsPhone" class="wrap login-page">
     <div class="glass login-card">
-      <h1 style="font-size:1.4rem;margin:0 0 .5rem">مرحبًا بكم في باندا كيدز</h1>
-      <p class="tag login-intro">سجّلوا الدخول لإتمام الطلب ومتابعته</p>
-      <pk-sign-in [resume]="needsPhone ? { token: tok(), user: user } : null" (onDone)="needsPhone = false; user = $event" />
+      <h1 style="font-size:1.4rem;margin:0 0 .5rem">{{ user && needsPhone ? 'كمّل بياناتك، خطوة أخيرة' : 'تسجيل الدخول' }}</h1>
+      <p *ngIf="!user" class="tag login-intro">سجّلوا الدخول لإتمام الطلب ومتابعته</p>
+      <pk-sign-in [resume]="needsPhone ? { token: tok(), user: user } : null" (onDone)="signedIn($event)" />
       <p class="tag login-note">تُحفظ طلباتكم وعناوينكم في حسابكم</p>
-      <p style="margin-top:1.2rem"><a href="/cart" style="color:var(--bur)">العودة إلى السلة</a></p>
+      <p style="margin-top:1.2rem"><a [href]="nextUrl || '/cart'" style="color:var(--bur)">{{ nextUrl && nextUrl !== '/cart' ? 'الرجوع' : 'العودة إلى السلة' }}</a></p>
     </div>
   </main>
   `,
@@ -31,6 +32,8 @@ const ST: Record<string, string> = { new: 'جديد', confirmed: 'مؤكد', shi
 export class LoginPage implements OnInit {
   private _rp = repaintSelf();
   user: any = null; needsPhone: boolean | null = null;
+  nextUrl = safeNext(new URLSearchParams(location.search).get('next'));
+  signedIn(u: any) { this.needsPhone = false; this.user = u; if (this.nextUrl) location.assign(this.nextUrl); }
   tok() { try { return authToken(); } catch { return ''; } }
   ngOnInit() {
     setHead('حسابي | Panda Kids Store'); this.user = authUser();

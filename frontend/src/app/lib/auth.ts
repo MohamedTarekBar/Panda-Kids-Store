@@ -20,6 +20,8 @@ export const clearAuth = () => { store.set('panda_token', null); store.set('pand
 // Full sign-out: wipe everything tied to the visitor (cart, saved details, orders, favourites, token) so the next
 // person on this device sees nothing. Kept: theme, sound, device id (anti-fraud), app banner dismissal, admin/affiliate sessions.
 export function signOutAll() {
+  // Real revocation: ask the server to bump token_version so this token (and any copy of it) stops working.
+  try { const t = authToken(); if (t) void api('/api/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + t }, keepalive: true }).catch(() => {}); } catch { /* offline: token still expires */ }
   try {
     const keep = /^(panda_theme|panda_sound|lm_dev|lm_sound|app_ban_x|adm_tab|aff_token|panda_admin)/i;
     Object.keys(localStorage).forEach((k) => { if (!keep.test(k) && !/sound|theme/i.test(k)) localStorage.removeItem(k); });
