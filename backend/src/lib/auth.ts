@@ -62,20 +62,25 @@ const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const can = (auth: StaffAuth | null, area: string) =>
   !!auth && (auth.role === 'owner' || (area === 'products' && (auth.role === 'products' || auth.role === 'vendor')) || (area === 'orders' && auth.role === 'orders') || (area === 'any' && auth.role !== 'vendor'));
 
-// --- customer (social account) token: `${id}.${exp}.${mac(secret, 'customer', id|exp)}` ---
+// --- customer (social account) token: `${id}.${exp}.${ver}.${mac(secret, 'customer', id|exp|ver)}` ---
+// `ver` is SocialUser.token_version: bumping it (sign-out everywhere, account change) revokes every token issued before.
 export interface SocUser { id: number; provider: string; email: string; name: string }
-export async function makeSocToken(secret: string, id: number, ttl = 60 * 60 * 24 * 90) {
+export const SOC_TOKEN_TTL = 60 * 60 * 24 * 30;
+export async function makeSocToken(secret: string, id: number, ttl = SOC_TOKEN_TTL) {
   const exp = Math.floor(Date.now() / 1000) + ttl;
-  return `${id}.${exp}.${await mac(secret, 'customer', `${id}|${exp}`)}`;
+  const u: any = await SocialUser.findOne({ id }).select({ token_version: 1 }).lean();
+  const ver = Number(u?.token_version) || 0;
+  return `${id}.${exp}.${ver}.${await mac(secret, 'customer', `${id}|${exp}|${ver}`)}`;
 }
 export async function authSoc(request: FastifyRequest, secret: string): Promise<SocUser | null> {
   const h = request.headers.authorization || '';
-  const [id, exp, sig] = (h.startsWith('Bearer ') ? h.slice(7) : '').split('.');
-  if (!id || !exp || !sig || Number(exp) < Date.now() / 1000) return null;
-  if (!/^\d+$/.test(id) || !safeEq(sig, await mac(secret, 'customer', `${id}|${exp}`))) return null;
+  const [id, exp, ver, sig] = (h.startsWith('Bearer ') ? h.slice(7) : '').split('.');
+  if (!id || !exp || ver === undefined || !sig || Number(exp) < Date.now() / 1000) return null;
+  if (!/^\d+$/.test(id) || !/^\d+$/.test(ver) || !safeEq(sig, await mac(secret, 'customer', `${id}|${exp}|${ver}`))) return null;
   const u = await SocialUser.findOne({ id: Number(id) }).lean();
   if (!u) return null;
   const a = u as any;
+  if ((Number(a.token_version) || 0) !== Number(ver)) return null;
   return { id: a.id, provider: a.provider, email: a.email, name: a.name };
 }
 export async function upsertUser(provider: string, sub: string, email: string, name: string) {

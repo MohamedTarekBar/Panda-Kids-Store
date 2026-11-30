@@ -19,7 +19,7 @@ export const DEL_REASONS = ['لم أعد أستخدم الحساب', 'مخاوف
 export const DISPUTE_REASONS = ['المنتج لم يصل', 'المنتج تالف أو به عيب', 'المنتج مختلف عن الوصف', 'منتج ناقص من الطلب', 'مبلغ غير صحيح', 'أخرى'];
 
 const demoOn = (env: any) => !!(env.DEMO_EMAIL && env.DEMO_CODE);
-export const authEnabled = (env: any) => !!(demoOn(env) || env.GOOGLE_CLIENT_ID || (env.RESEND_API_KEY && env.OTP_EMAIL_FROM));
+export const authEnabled = (env: any) => !!(demoOn(env) || waConfigured(env) || env.GOOGLE_CLIENT_ID || (env.RESEND_API_KEY && env.OTP_EMAIL_FROM));
 export const loginRequired = (env: any) => env.LOGIN_REQUIRED === '1' && authEnabled(env);
 const isDemoEmail = (env: any, email: string) => !!(env.DEMO_EMAIL && env.DEMO_CODE && email === String(env.DEMO_EMAIL).toLowerCase());
 async function sameSecret(a: string, b: string) { return safeEq(await sha('cmp|' + a), await sha('cmp|' + b)); }
@@ -31,6 +31,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
     google_client_id: env.GOOGLE_CLIENT_ID || '',
     facebook_app_id: env.FB_APP_ID && env.FB_APP_SECRET ? env.FB_APP_ID : '',
     email_login: mailConfigured(env) || demoOn(env),
+    phone_login: waConfigured(env) || mailConfigured(env),
     login_available: authEnabled(env),
     login_required: loginRequired(env),
   }, 200, { 'Cache-Control': 'public, max-age=60' }));
@@ -280,6 +281,25 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
     if (rows >= 5) return json(reply, { error: 'too_many' }, 429);
     await CustRequest.create({ id: await nextId('cust_requests'), kind, social_user_id: u.id, customer_name: S(name, 80), phone: S(phone, 20), order_code: code, reason, details: details || null, status: 'open', created_at: nowUtc(), updated_at: nowUtc() });
     return json(reply, { ok: true });
+  });
+
+  // POST /api/auth/logout - revoke every token of this account (all devices)
+  app.post('/api/auth/logout', async (req, reply) => {
+    const u = await authSoc(req, env.TOKEN_SECRET);
+    if (!u) return json(reply, { ok: true });
+    await SocialUser.updateOne({ id: u.id }, { $inc: { token_version: 1 } });
+    return json(reply, { ok: true });
+  });
+
+  // POST /api/auth/phone-login {verified_token} -> session. The phone is proven by /api/otp/verify (WhatsApp/email code).
+  app.post('/api/auth/phone-login', async (req, reply) => {
+    if (await tooMany('phone_login', clientIp(req), 30, 3600)) return json(reply, { error: 'too_many' }, 429);
+    const [phone, exp, sig] = String((req.body as any)?.verified_token || '').split('.');
+    if (!/^01\d{9}$/.test(phone || '') || !exp || !sig || Number(exp) < Date.now() / 1000) return json(reply, { error: 'invalid' }, 400);
+    if (!safeEq(sig, await mac(env.TOKEN_SECRET, 'ptok', `${phone}|${exp}`))) return json(reply, { error: 'invalid' }, 400);
+    const u = await upsertUser('phone', phone, '', '');
+    await SocialUser.updateOne({ id: u.id }, { $set: { phone_verified: 1, phone } });
+    return json(reply, { ok: true, token: await makeSocToken(env.TOKEN_SECRET, u.id), user: { name: u.name || '', email: '', provider: 'phone', phone } });
   });
 
   // POST /api/auth/delete - delete the signed-in account

@@ -163,6 +163,7 @@ export const SocialUser = mongoose.model('SocialUser', new Schema({
   picture: String, given_name: String, family_name: String, locale: String,
   email_verified: Number, profile_json: String, login_count: { type: Number, default: 0 },
   delivery_json: String, work_json: String, recipient_json: String,
+  token_version: { type: Number, default: 0 }, phone_verified: Number, phone: String,
   created: String, last_login: String,
 }, { collection: 'social_users', strict: false }));
 
