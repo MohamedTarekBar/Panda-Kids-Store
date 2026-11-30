@@ -477,6 +477,15 @@ export class CartPage implements OnInit, OnDestroy {
     for (const it of cart.items()) {
       const av = this.availFor(it, m);
       if (av <= 0) { changed = true; notes.push(`«${it.name}» أُزيل من السلة لعدم توفره حاليًا`); continue; }
+      if (!(it.qty >= 1) || !Number.isFinite(Number(it.qty))) { it.qty = 1; changed = true; notes.push(`تم تصحيح كمية «${it.name}» وفقًا للمتاح`); }
+      // name, code, image and price always come from the live catalogue (variant values first)
+      const lp: any = (this.crossAll || []).find((x: any) => x.id === it.id);
+      if (lp) {
+        const lv: any = it.variant_id != null && Array.isArray(lp.variants) ? lp.variants.find((x: any) => x.id === it.variant_id) : null;
+        const np = lv && lv.price_override != null ? lv.price_override : lp.price;
+        if (np != null && Number(np) > 0 && Number(it.price) !== Number(np)) { if (it.price != null) { changed = true; notes.push(`تم تحديث سعر «${lp.name || it.name}» بالسعر الحالي`); } it.price = Number(np); }
+        it.name = lp.name || it.name; it.code = (lv && lv.sku) || lp.code || it.code; it.image_url = (lv && lv.image_url) || lp.image_url || it.image_url;
+      }
       if (it.qty > av) { it.qty = av; changed = true; notes.push(`تم تعديل كمية «${it.name}» إلى ${av} وهي الكمية المتاحة`); }
       kept.push(it);
     }
