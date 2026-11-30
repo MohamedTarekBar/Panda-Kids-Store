@@ -70,7 +70,7 @@ export class PayHandoffComponent implements OnInit, OnDestroy {
   <div class="glass ok-panel" style="margin-top:var(--sp-24)">
     <div class="ok-ic"><pk-check /></div>
     <h2 style="margin-top:var(--sp-14)">تم استلام طلبكم!</h2>
-    <div *ngIf="reg" class="glass" style="margin-top:var(--sp-12);padding:var(--sp-14);text-align:center"><b>سجّلوا لمتابعة طلباتكم</b><div class="tag" style="margin:var(--sp-4) 0 var(--sp-10)">إنشاء حساب اختياري: يحفظ بياناتكم ويسهّل متابعة الطلبات وإعادة الطلب.</div><a class="btn ghost" href="/login">تسجيل الدخول أو إنشاء حساب</a></div>
+    <div *ngIf="reg" class="glass" style="margin-top:var(--sp-12);padding:var(--sp-14);text-align:center"><b>سجّلوا لمتابعة طلباتكم</b><div class="tag" style="margin:var(--sp-4) 0 var(--sp-10)">الحساب يحفظ بياناتكم ويسهّل متابعة الطلبات وإعادة الطلب.</div><a class="btn ghost" href="/login">تسجيل الدخول أو إنشاء حساب</a></div>
     <div class="code">{{ d.code }}</div>
     <div *ngIf="ip" style="text-align:right;background:var(--card);border:var(--size-1) solid var(--line);border-radius:var(--r-16);padding:var(--sp-16);margin-top:var(--sp-16);max-width:var(--size-420);margin-inline:auto">
       <div style="font-weight:var(--fw-bold);margin-bottom:var(--sp-8)">أكملوا الدفع عبر إنستاباي</div>
