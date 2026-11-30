@@ -1,3 +1,4 @@
+import { PROBE_PATH, SPA_ROUTES, NOT_FOUND_BODY } from './lib/spa-routes.js';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import multipart from '@fastify/multipart';
 import mongoose from 'mongoose';
@@ -77,6 +78,10 @@ export async function logError(kind: string, msg: string, url = '', ua = ''): Pr
   }
 }
 
+/** The one 404 for probes and unknown API paths: same status, body and headers every time, nothing that hints at what exists. */
+function plain404(reply: FastifyReply) {
+  return reply.status(404).header('Cache-Control', 'no-store').type('text/plain; charset=utf-8').send(NOT_FOUND_BODY);
+}
 function sendJson(reply: FastifyReply, status: number, body: unknown) {
   return reply.status(status).header('Cache-Control', 'no-store').send(body);
 }
@@ -205,8 +210,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
   });
 
   app.setNotFoundHandler((req: FastifyRequest, reply: FastifyReply) => {
-    if (req.url.startsWith('/api/')) return sendJson(reply, 404, { error: 'not_found' });
-    return sendJson(reply, 404, { error: 'not_found' });
+    return plain404(reply);
   });
 
   // Liveness / readiness for containers and load balancers.
@@ -241,13 +245,20 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
         if (urlPath === '/robots.txt') return reply.type('text/plain; charset=utf-8').send('User-agent: *\nDisallow: /\n');
         if (urlPath === '/' || urlPath === '/index.html' || urlPath === '/admin' || urlPath === '/admin/') urlPath = '/admin.html';
       } else if (panelHost) {
-        if (['/admin', '/admin/', '/admin.html'].includes(urlPath)) return sendJson(reply, 404, { error: 'not_found' });
+        if (['/admin', '/admin/', '/admin.html'].includes(urlPath)) return plain404(reply);
       } else if (urlPath === '/admin' || urlPath === '/admin/') urlPath = '/admin.html'; // pretty URL, as on the live edge
-      if (urlPath.startsWith('/api/')) return sendJson(reply, 404, { error: 'not_found' });
+      if (urlPath.startsWith('/api/') || PROBE_PATH.test(urlPath)) return plain404(reply);
       const target = path.normalize(path.join(root, urlPath));
       if (!target.startsWith(root)) return sendJson(reply, 403, { error: 'forbidden' });
-      const file = fs.existsSync(target) && fs.statSync(target).isFile() ? target : indexHtml;
-      if (!fs.existsSync(file)) return sendJson(reply, 404, { error: 'frontend_not_built' });
+      const exists = fs.existsSync(target) && fs.statSync(target).isFile();
+      const known = SPA_ROUTES.has(urlPath.replace(/^\/+|\/+$/g, ''));
+      // A missing file (anything with an extension) is a bare 404; an unknown page gets the branded 404 with a real status.
+      if (!exists && !known && path.extname(urlPath)) return plain404(reply);
+      const file = exists ? target : indexHtml;
+      if (!fs.existsSync(file)) return plain404(reply);
+      if (!exists && !known) {
+        reply.status(404).header('X-Robots-Tag', 'noindex, nofollow');
+      }
       const ext = path.extname(file).toLowerCase();
       const immutable = /\/assets\//.test(file) || /-[A-Z0-9]{8}\.(js|css)$/.test(file);
       reply.header('Content-Type', CONTENT_TYPES[ext] || 'application/octet-stream');

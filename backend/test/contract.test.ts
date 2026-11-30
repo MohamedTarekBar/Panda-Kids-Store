@@ -39,10 +39,10 @@ describe('public API contract (unversioned /api/*, same shapes as the live site)
     expect(r.statusCode).toBe(403);
   });
 
-  it('unknown API paths return JSON 404', async () => {
+  it('unknown API paths return the bare 404', async () => {
     const r = await get('/api/nope');
     expect(r.statusCode).toBe(404);
-    expect(r.json().error).toBe('not_found');
+    expect(r.body).toBe('Not Found');
   });
 });
 

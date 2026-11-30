@@ -1,6 +1,6 @@
 import { repaintSelf } from '../lib/repaint';
 // Rest page (account redirect) and NotFound, ported 1:1 from the live store's src/pages/Rest.jsx.
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import { setHead } from '../lib/data';
 
@@ -29,7 +29,16 @@ export class RestPage implements OnInit {
   </main>
   `,
 })
-export class NotFoundPage implements OnInit {
+export class NotFoundPage implements OnInit, OnDestroy {
   private _rp = repaintSelf();
-  ngOnInit() { setHead('الصفحة غير موجودة | Panda Kids Store'); }
+  ngOnInit() {
+    setHead('الصفحة غير موجودة | Panda Kids Store');
+    // The server already answers 404 + X-Robots-Tag; this covers in-app navigation to an unknown route.
+    if (typeof document !== 'undefined') {
+      let m = document.head.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+      if (!m) { m = document.createElement('meta'); m.name = 'robots'; document.head.appendChild(m); }
+      m.content = 'noindex, nofollow';
+    }
+  }
+  ngOnDestroy() { if (typeof document !== 'undefined') document.head.querySelector('meta[name="robots"]')?.remove(); }
 }

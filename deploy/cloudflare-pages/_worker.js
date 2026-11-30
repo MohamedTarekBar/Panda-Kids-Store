@@ -4,6 +4,10 @@ const REDIRECTS = { '/checkout': '/cart', '/checkout/': '/cart', '/product.html'
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Scanner paths get the same bare 404 as the API (mirrors backend/src/lib/spa-routes.ts).
+    if (/^\/(?:wp-[^/]*|xmlrpc\.php|phpmyadmin[^/]*|pma|cgi-bin|vendor|\.[^/]*|.*\/\.[^/]*)(?:\/|$)|\.(?:php\d?|asp|aspx|jsp|cgi|env|git|bak|old|sql|ini|ya?ml|log|zip|tar|gz)$/i.test(url.pathname)) {
+      return new Response('Not Found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+    }
     const to = REDIRECTS[url.pathname];
     if (to) return Response.redirect(url.origin + to + url.search, 301);
     if (url.pathname.startsWith('/api/') || url.pathname === '/healthz' || url.pathname === '/readyz') {
