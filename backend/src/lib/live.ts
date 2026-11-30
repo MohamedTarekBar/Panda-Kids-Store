@@ -22,12 +22,23 @@ export async function hmac(secret: string, msg: string): Promise<string> {
   return b64u(await crypto.subtle.sign('HMAC', key, te.encode(String(msg))));
 }
 
+/** Constant-time string compare (token signatures, one-time codes). */
+export function safeEq(a: string, b: string): boolean {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+/** Domain-separated MAC: one master secret, a different derived key per purpose (staff, customer, otp ...), so a value made for one purpose never verifies for another. */
+export async function mac(secret: string, purpose: string, msg: string): Promise<string> {
+  const derived = await hmac(String(secret), 'panda:key:' + purpose);
+  return hmac(derived, msg);
+}
+
 // --- staff token: b64u(exp).b64u(user|role).hmac(exp|user|role) ---
 const ROLE_RANK: Record<string, number> = { owner: 3, products: 2, orders: 2, vendor: 1 };
 
 export async function makeStaffToken(secret: string, user: string, role: string, ttlSec = 60 * 60 * 24) {
   const exp = Math.floor(Date.now() / 1000) + ttlSec;
-  return `${b64u(te.encode(String(exp)))}.${b64u(te.encode(`${user}|${role}`))}.${await hmac(secret, `${exp}|${user}|${role}`)}`;
+  return `${b64u(te.encode(String(exp)))}.${b64u(te.encode(`${user}|${role}`))}.${await mac(secret, 'staff', `${exp}|${user}|${role}`)}`;
 }
 export interface StaffAuth { user: string; role: string }
 export async function authRole(request: FastifyRequest, secret: string): Promise<StaffAuth | null> {
@@ -40,29 +51,28 @@ export async function authRole(request: FastifyRequest, secret: string): Promise
   if (!Number.isFinite(exp) || exp < Date.now() / 1000) return null;
   const [user, role] = payload.split('|');
   if (!user || !ROLE_RANK[role]) return null;
-  const want = await hmac(secret, `${exp}|${user}|${role}`);
-  if (sig_ne(parts[2], want)) return null;
+  const want = await mac(secret, 'staff', `${exp}|${user}|${role}`);
+  if (!safeEq(parts[2], want)) return null;
   const s = await Staff.findOne({ username: new RegExp('^' + escRe(user) + '$', 'i') }).lean();
   if (!s || !(s as any).active) return null;
   return { user, role: (s as any).role };
 }
 const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const sig_ne = (a: string, b: string) => a !== b;
 
 export const can = (auth: StaffAuth | null, area: string) =>
   !!auth && (auth.role === 'owner' || (area === 'products' && (auth.role === 'products' || auth.role === 'vendor')) || (area === 'orders' && auth.role === 'orders') || (area === 'any' && auth.role !== 'vendor'));
 
-// --- customer (social account) token: `${id}.${exp}.${sha(secret|soc|id|exp)}` ---
+// --- customer (social account) token: `${id}.${exp}.${mac(secret, 'customer', id|exp)}` ---
 export interface SocUser { id: number; provider: string; email: string; name: string }
 export async function makeSocToken(secret: string, id: number, ttl = 60 * 60 * 24 * 90) {
   const exp = Math.floor(Date.now() / 1000) + ttl;
-  return `${id}.${exp}.${await sha(`${secret}|soc|${id}|${exp}`)}`;
+  return `${id}.${exp}.${await mac(secret, 'customer', `${id}|${exp}`)}`;
 }
 export async function authSoc(request: FastifyRequest, secret: string): Promise<SocUser | null> {
   const h = request.headers.authorization || '';
   const [id, exp, sig] = (h.startsWith('Bearer ') ? h.slice(7) : '').split('.');
   if (!id || !exp || !sig || Number(exp) < Date.now() / 1000) return null;
-  if (sig !== (await sha(`${secret}|soc|${id}|${exp}`))) return null;
+  if (!/^\d+$/.test(id) || !safeEq(sig, await mac(secret, 'customer', `${id}|${exp}`))) return null;
   const u = await SocialUser.findOne({ id: Number(id) }).lean();
   if (!u) return null;
   const a = u as any;
@@ -118,8 +128,8 @@ export async function tooMany(kind: string, key: unknown, limit: number, windowS
     return n > limit;
   } catch { return false; }
 }
-export const clientIp = (request: FastifyRequest) =>
-  (request.headers['cf-connecting-ip'] as string) || (request.headers['x-forwarded-for'] as string) || request.ip || 'unknown';
+/** Client address as resolved by Fastify from the trusted proxy hops (TRUST_PROXY_HOPS). Forwarding headers a caller sets itself are never read, so a rotating X-Forwarded-For cannot dodge the rate limits. */
+export const clientIp = (request: FastifyRequest) => request.ip || 'unknown';
 export async function retryAfter(kind: string, key: unknown, windowSec: number): Promise<number> {
   try {
     const since = new Date(Date.now() - windowSec * 1000).toISOString().slice(0, 19).replace('T', ' ');
@@ -603,7 +613,7 @@ export async function buildCtx(x: { total: number; gov: string; productIds: numb
 // --- OTP helpers (from otp/_otp.js). Inert without secrets; a DEV_OTP_CODE env enables a local sign-in. ---
 export const waConfigured = (env: any) => !!(env.WA_PHONE_NUMBER_ID && env.WA_ACCESS_TOKEN && env.WA_TEMPLATE_NAME);
 export const mailConfigured = (env: any) => !!(env.RESEND_API_KEY && env.OTP_EMAIL_FROM);
-export const codeHash = (secret: string, phone: string, code: string) => sha(`${secret}|otp|${phone}|${code}`);
+export const codeHash = (secret: string, phone: string, code: string) => mac(secret, 'otp', `${phone}|${code}`);
 export const newCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
 export async function sendWhatsApp(env: any, phone: string, code: string): Promise<boolean> {
   const to = '2' + phone;
@@ -728,10 +738,24 @@ export function applyBrandOverrides(head: string, ov: any): string {
 
 // --- staff passwords: SHA-256(salt:password) hex, same as the live store ---
 const tePw = new TextEncoder();
+/** Password hash: scrypt (memory-hard) in the `s1$` format. Old single-pass SHA-256 hashes still verify and are upgraded at the next sign-in. */
+const scryptAsync = (pw: string, salt: string) => new Promise<string>((res, rej) => crypto.scrypt(pw.normalize('NFKC'), salt, 32, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (e, k) => (e ? rej(e) : res(k.toString('hex')))));
 export async function hashPassword(salt: string, password: string): Promise<string> {
+  return 's1$' + (await scryptAsync(String(password), String(salt)));
+}
+async function legacyHash(salt: string, password: string): Promise<string> {
   const d = await crypto.subtle.digest('SHA-256', tePw.encode(`${salt}:${password}`));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+/** True when `password` matches the stored hash (either format). Always does the same work for a missing account. */
+export async function verifyPassword(stored: string | undefined, salt: string | undefined, password: string): Promise<boolean> {
+  const st = String(stored || ''), sl = String(salt || 'x'.repeat(24));
+  if (st.startsWith('s1$')) return safeEq(await hashPassword(sl, password), st);
+  const ok = safeEq(await legacyHash(sl, password), st);
+  await hashPassword(sl, password); // keep timing similar for unknown users
+  return ok && st !== '';
+}
+export const needsUpgrade = (stored: string | undefined) => !String(stored || '').startsWith('s1$');
 export function newSalt(): string {
   const b = new Uint8Array(12);
   crypto.getRandomValues(b);

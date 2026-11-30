@@ -23,6 +23,10 @@ import { buildSpec, collectRoutes, docsHtml } from './openapi.js';
  * server failures.
  */
 
+/** Content-Security-Policy: same-origin by default, with the third-party scripts the storefront really uses (Google/Facebook sign-in, map tiles, TikTok pixel). */
+export const CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://connect.facebook.net https://unpkg.com https://analytics.tiktok.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://accounts.google.com; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://*.facebook.com https://analytics.tiktok.com; frame-src https://accounts.google.com https://*.facebook.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
+
 const PUBLIC_READS = /^\/api\/(products|categories|banners|search|img)(\/|$)/;
 const GOOD_BOT =
   /googlebot|bingbot|bingpreview|facebookexternalhit|facebot|whatsapp|twitterbot|telegrambot|linkedinbot|slackbot|pinterest|applebot|duckduckbot|yandex|storeapp|google-inspectiontool|adsbot|mediapartners/i;
@@ -83,7 +87,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
       level: config.logLevel,
       redact: { paths: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-api-key"]'], censor: '[redacted]' },
     },
-    trustProxy: true,
+    trustProxy: (config.trustProxyHops || false) as unknown as boolean, // number of proxy hops (Fastify accepts a count)
     bodyLimit: 12 * 1024 * 1024,
   });
   // The admin UI sends Content-Type: application/json on bodyless DELETE/POST calls. Accept an empty JSON body (like the live Workers runtime) and still 400 on malformed JSON.
@@ -104,6 +108,8 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('X-Frame-Options', 'SAMEORIGIN');
+    reply.header('Content-Security-Policy', CSP);
+    reply.header('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(self)');
     reply.header('Vary', 'Origin');
     if (config.isProduction) reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');

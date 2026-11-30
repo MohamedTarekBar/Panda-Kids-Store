@@ -2,7 +2,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { SocialUser, OtpCode, Order, OrderItem, Review, CustRequest, AddressHistory, Affiliate, AffOrder, AffClick, Coupon, nextId, nowUtc, settingGet } from '../models.js';
 import {
-  normPhone, tooMany, clientIp, sha, authSoc, makeSocToken, upsertUser, saveGoogleProfile,
+  normPhone, tooMany, clientIp, sha, mac, safeEq, authSoc, makeSocToken, upsertUser, saveGoogleProfile,
   waConfigured, mailConfigured, codeHash, newCode, sendWhatsApp, sendEmail, shortName,
   affEnabled, defaultRate, MIN_PAYOUT,
 } from '../lib/live.js';
@@ -21,7 +21,7 @@ const demoOn = (env: any) => !!(env.DEMO_EMAIL && env.DEMO_CODE);
 export const authEnabled = (env: any) => !!(demoOn(env) || env.GOOGLE_CLIENT_ID || (env.RESEND_API_KEY && env.OTP_EMAIL_FROM));
 export const loginRequired = (env: any) => env.LOGIN_REQUIRED === '1' && authEnabled(env);
 const isDemoEmail = (env: any, email: string) => !!(env.DEMO_EMAIL && env.DEMO_CODE && email === String(env.DEMO_EMAIL).toLowerCase());
-async function sameSecret(a: string, b: string) { return (await sha('cmp|' + a)) === (await sha('cmp|' + b)); }
+async function sameSecret(a: string, b: string) { return safeEq(await sha('cmp|' + a), await sha('cmp|' + b)); }
 
 export async function authCustRoutes(app: FastifyInstance, env: any) {
 
@@ -103,13 +103,13 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
     const r: any = await OtpCode.findOne({ phone, used: 0, exp: { $gt: now } }).sort({ id: -1 }).lean();
     if (!r) return json(reply, { error: 'expired' }, 400);
     if (r.tries >= 5) { await OtpCode.updateOne({ id: r.id }, { $set: { used: 1 } }); return json(reply, { error: 'too_many_tries' }, 429); }
-    if (r.code_hash !== await codeHash(env.ADMIN_PASSWORD, phone, code)) {
+    if (!safeEq(String(r.code_hash), await codeHash(env.ADMIN_PASSWORD, phone, code))) {
       await OtpCode.updateOne({ id: r.id }, { $inc: { tries: 1 } });
       return json(reply, { error: 'wrong_code' }, 400);
     }
     await OtpCode.updateOne({ id: r.id }, { $set: { used: 1 } });
     const exp = now + 1800;
-    const sig = await sha(`${env.ADMIN_PASSWORD}|ptok|${phone}|${exp}`);
+    const sig = await mac(env.ADMIN_PASSWORD, 'ptok', `${phone}|${exp}`);
     return json(reply, { ok: true, verified_token: `${phone}.${exp}.${sig}` });
   });
 
@@ -146,7 +146,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
     const r: any = await OtpCode.findOne({ phone: key, used: 0, exp: { $gt: now } }).sort({ id: -1 }).lean();
     if (!r) return json(reply, { error: 'expired' }, 400);
     if (r.tries >= 5) { await OtpCode.updateOne({ id: r.id }, { $set: { used: 1 } }); return json(reply, { error: 'too_many_tries' }, 429); }
-    if (r.code_hash !== await codeHash(env.ADMIN_PASSWORD, key, code)) { await OtpCode.updateOne({ id: r.id }, { $inc: { tries: 1 } }); return json(reply, { error: 'wrong_code' }, 400); }
+    if (!safeEq(String(r.code_hash), await codeHash(env.ADMIN_PASSWORD, key, code))) { await OtpCode.updateOne({ id: r.id }, { $inc: { tries: 1 } }); return json(reply, { error: 'wrong_code' }, 400); }
     await OtpCode.updateOne({ id: r.id }, { $set: { used: 1 } });
     const u = await upsertUser('email', email, email, String(b.name || '').slice(0, 80));
     return json(reply, { ok: true, token: await makeSocToken(env.ADMIN_PASSWORD, u.id), user: { name: u.name, email: u.email, provider: 'email' } });

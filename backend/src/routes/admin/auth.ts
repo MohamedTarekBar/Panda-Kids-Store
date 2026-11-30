@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { RateLog, Staff, nextId, nowUtc } from '../../models.js';
-import { makeStaffToken, hashPassword, newSalt } from '../../lib/live.js';
+import { makeStaffToken, hashPassword, newSalt, verifyPassword, needsUpgrade } from '../../lib/live.js';
 import { checkCode, hashAll, newRecoveryCodes, newSecret, otpUri, useRecovery } from '../../lib/totp.js';
 import { logActivity } from '../../lib/live.js';
 import { auth, body, json, owner, query, type Env } from './_shared.js';
@@ -47,8 +47,8 @@ export async function authRoutes(app: FastifyInstance, env: Env) {
       }
       const staff: any = await Staff.findOne({ username: new RegExp(`^${username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }).lean();
       // always hash, even for unknown users, so response time doesn't reveal which usernames exist
-      const hash = await hashPassword(staff ? staff.salt : 'x'.repeat(24), password);
-      if (!staff || !staff.active || !safeEq(hash, staff.pass_hash || '')) {
+      const pwOk = await verifyPassword(staff?.pass_hash, staff?.salt, password);
+      if (!staff || !staff.active || !pwOk) {
         await addFail('login_fail_ip', ip);
         await addFail('login_fail_ipuser', `${ip}|${uname}`);
         await addFail('login_fail_user', uname);
@@ -77,6 +77,7 @@ export async function authRoutes(app: FastifyInstance, env: Env) {
           return json(reply, { error: 'wrong_code' }, 401);
         }
       }
+      if (needsUpgrade(staff.pass_hash)) await Staff.updateOne({ id: staff.id }, { $set: { pass_hash: await hashPassword(staff.salt, password) } }); // upgrade the old hash format
       await logActivity(staff.username, staff.role, 'auth', 'login', staff.username, 'سجّل دخول');
       return json(reply, {
         token: await makeStaffToken(env.ADMIN_PASSWORD, staff.username, staff.role),
@@ -108,8 +109,7 @@ export async function authRoutes(app: FastifyInstance, env: Env) {
     if (next.length < 8) return json(reply, { error: 'كلمة السر لازم 8 حروف على الأقل' }, 400);
     const staff: any = await Staff.findOne({ username: new RegExp(`^${a.user}$`, 'i') }).lean();
     if (!staff) return json(reply, { error: 'unauthorized' }, 401);
-    const cur = await hashPassword(staff.salt, String(b.current || ''));
-    if (!safeEq(cur, staff.pass_hash || '')) return json(reply, { error: 'كلمة السر الحالية غلط' }, 401);
+    if (!(await verifyPassword(staff.pass_hash, staff.salt, String(b.current || '')))) return json(reply, { error: 'كلمة السر الحالية غلط' }, 401);
     const salt = newSalt();
     await Staff.updateOne({ id: staff.id }, { $set: { salt, pass_hash: await hashPassword(salt, next), must_change_password: 0 } });
     await logActivity(a.user, a.role, 'auth', 'password_change', a.user, 'غيّر كلمة السر');
@@ -147,8 +147,7 @@ export async function authRoutes(app: FastifyInstance, env: Env) {
       return json(reply, { ok: true, recovery_codes: codes });
     }
     if (b.action === 'disable') {
-      const cur = await hashPassword(staff.salt, String(b.password || ''));
-      if (!safeEq(cur, staff.pass_hash || '')) return json(reply, { error: 'كلمة السر غلط' }, 401);
+      if (!(await verifyPassword(staff.pass_hash, staff.salt, String(b.password || '')))) return json(reply, { error: 'كلمة السر غلط' }, 401);
       await Staff.updateOne({ id: staff.id }, { $set: { totp_enabled: 0, totp_secret: '', totp_pending: '', totp_recovery: '[]' } });
       await logActivity(a.user, a.role, 'auth', 'totp_disable', a.user, 'عطّل التحقق بخطوتين');
       return json(reply, { ok: true });

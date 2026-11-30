@@ -11,6 +11,11 @@ export default {
       if (request.method !== 'GET' && request.method !== 'HEAD') headers.set('origin', API);
       return fetch(new Request(API + url.pathname + url.search, { method: request.method, headers, body: request.body, redirect: 'manual' }));
     }
-    return env.ASSETS.fetch(request);
+    const res = await env.ASSETS.fetch(request);
+    const h = new Headers(res.headers);
+    h.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://connect.facebook.net https://unpkg.com https://analytics.tiktok.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://accounts.google.com; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://*.facebook.com https://analytics.tiktok.com; frame-src https://accounts.google.com https://*.facebook.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
+    h.set('X-Content-Type-Options', 'nosniff'); h.set('Referrer-Policy', 'strict-origin-when-cross-origin'); h.set('X-Frame-Options', 'SAMEORIGIN');
+    h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(self)');
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
   },
 };

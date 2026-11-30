@@ -34,6 +34,8 @@ const envSchema = z
     STORE_URL: z.string().default('https://www.pandakids.store'),
     /** Extra allowed origins, comma separated (normally empty: the store is same-origin). */
     CORS_ORIGINS: z.string().default(''),
+    /** Reverse-proxy hops in front of the API (Render = 1). Used to read the real client IP safely. */
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
 
     // --- storefront behaviour (same keys as the live Pages env) ---
     /** Signs staff and customer tokens; also the fallback admin login password. */
@@ -83,6 +85,7 @@ export interface AppConfig {
   frontendDist: string;
   storeUrl: string;
   corsOrigins: string[];
+  trustProxyHops: number;
   /**
    * The raw string environment the ported route handlers read (they were
    * written against the live `env` object, where everything is a string).
@@ -117,6 +120,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     migrateOnBoot: e.MIGRATE_ON_BOOT,
     frontendDist: e.FRONTEND_DIST,
     storeUrl: e.STORE_URL.replace(/\/+$/, ''),
+    trustProxyHops: e.TRUST_PROXY_HOPS,
     corsOrigins: e.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
     liveEnv,
   };
