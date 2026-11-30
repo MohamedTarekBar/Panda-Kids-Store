@@ -1,3 +1,4 @@
+import { buildCsp, inlineScriptHashes, ADMIN_CSP } from './lib/csp.js';
 import compress from '@fastify/compress';
 import { PROBE_PATH, SPA_ROUTES, NOT_FOUND_BODY } from './lib/spa-routes.js';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
@@ -110,12 +111,13 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
 
   const allowedOrigins = new Set([config.storeUrl, ...config.corsOrigins]);
 
+  const storefrontCsp = buildCsp(config.frontendDist ? inlineScriptHashes(path.resolve(config.frontendDist)) : []);
   // Security headers + same-origin CORS lock-down, mirroring the live edge middleware.
   app.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('X-Frame-Options', 'SAMEORIGIN');
-    reply.header('Content-Security-Policy', CSP);
+    reply.header('Content-Security-Policy', /^\/(admin(\.html)?\/?|assets\/js\/(admin|common|dash|gm|o360|ximport)\.js)(\?|$)/.test(req.url) ? ADMIN_CSP : storefrontCsp);
     reply.header('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(self)');
     reply.header('Vary', 'Origin');

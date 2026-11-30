@@ -19,7 +19,7 @@ const shopUrl = (c: string, s?: string) => '/shop' + (c ? '?cat=' + encodeURICom
   standalone: true,
   imports: [NgFor, NgIf, ProductCardComponent, SubIcoComponent],
   template: `
-  <main class="wrap">
+  <main class="wrap" style="min-height:90vh">
     <div class="sec-t">
       <h2>{{ title }}</h2>
       <div class="chips" [style.margin]="'0'" [style.display]="fav || !cat || !subs.length ? 'none' : 'flex'">

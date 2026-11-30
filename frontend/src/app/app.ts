@@ -49,11 +49,11 @@ export const loadBrand = async () => { try { const s = await api('/api/settings'
   <footer class="ftr">
     <div class="ft-grid">
       <section class="ft-card ft-about">
-        <h4>Panda Kids Store</h4>
+        <h4 aria-level="2">Panda Kids Store</h4>
         <p>ألعاب ومستلزمات أطفال في مكان واحد، مع الدفع عند الاستلام.</p>
       </section>
       <section class="ft-card ft-contact" id="contact">
-        <h4>تواصلوا معنا</h4>
+        <h4 aria-level="2">تواصلوا معنا</h4>
         <div class="ft-rows">
           <div *ngIf="brand.contact_address" class="ft-row"><span class="ft-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg></span><span class="ft-tx"><small>العنوان</small><span>{{ brand.contact_address }}</span></span></div>
           <div *ngIf="brand.contact_phone" class="ft-row"><span class="ft-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" /></svg></span><span class="ft-tx"><small>الهاتف</small><span><a [href]="'tel:' + phoneDigits" class="ltr">{{ brand.contact_phone }}</a></span></span></div>
@@ -65,7 +65,7 @@ export const loadBrand = async () => { try { const s = await api('/api/settings'
         </a>
       </section>
       <nav class="ft-card ft-nav" aria-label="روابط مهمة">
-        <h4>معلومات مفيدة</h4>
+        <h4 aria-level="2">معلومات مفيدة</h4>
         <a href="/track">تتبع الطلب</a>
         <a href="/shipping">الشحن والتوصيل</a>
         <a href="/returns">الاستبدال والاسترجاع</a>
