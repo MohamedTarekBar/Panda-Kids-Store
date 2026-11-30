@@ -492,6 +492,11 @@ function ago(ts) {
   const m = Math.max(0, Math.round((Date.now() - t) / 60000));
   if (m < 1) return 'الآن'; if (m < 60) return 'من ' + m + ' دقيقة'; if (m < 1440) return 'من ' + Math.round(m / 60) + ' ساعة'; return 'من ' + Math.round(m / 1440) + ' يوم';
 }
+function cancelBox(o) {
+  if (o.status !== 'canceled' || !o.cancel_by_type) return '';
+  const who = o.cancel_by_type === 'customer' ? 'العميل' : o.cancel_by_type === 'system' ? 'النظام (انتهت مهلة الدفع)' : 'الموظف ' + escHtml(o.cancel_by || '');
+  return `<div class="oc-alert" style="background:#fdecea;border-color:#f5c2c0"><b style="color:#b3261e">تم إلغاء الطلب بواسطة ${who}</b><span class="tag">${o.cancel_at ? CT(o.cancel_at) : ''}${o.cancel_reason ? ' · السبب: ' + escHtml(o.cancel_reason) : ''}</span></div>`;
+}
 function orderCardHtml(o) {
   const fin = FINAL_ST.includes(o.status), pend = !!o.shipping_pending && !fin;
   const nx0 = NEXT_ST[o.status]; const unpaidOnline = !!o.payment_method && o.payment_method !== 'cod' && o.payment_status !== 'paid' && nx0 && nx0[0] !== undefined && !fin;
@@ -512,11 +517,13 @@ function orderCardHtml(o) {
       ${o.status === 'shipped' ? `<button data-act="returned_shipment" data-id="${o.id}">مرتجع شحن (ماتسلّمش)</button>` : ''}${o.status === 'delivered' ? `<button data-act="returned_customer" data-id="${o.id}">مرتجع عميل</button>` : ''}
       ${unpaidOnline ? `<button data-next="${nx0[0]}" data-id="${o.id}">${nx0[1]} استثنائيًا دون دفع (يُسجَّل السبب)</button>` : ''}
       ${!fin ? `<button data-act="canceled" data-id="${o.id}" class="oc-danger">إلغاء الطلب</button>` : ''}
+      ${o.status === 'canceled' && (!o.payment_method || o.payment_method === 'cod') ? `<button data-reopen="new" data-id="${o.id}">إعادة فتح الطلب (جديد)</button><button data-reopen="confirmed" data-id="${o.id}">إعادة فتح الطلب (تم التأكيد)</button>` : ''}
       <button data-det="${o.id}" data-phone="${escAttr(o.phone)}" data-code="${escAttr(o.code)}" data-name="${escAttr(o.customer_name)}">السجل والملاحظات والطباعة</button></div></details>`;
   return `<article class="ocard" data-oc="${o.id}">
     <header class="oc-h"><div><b class="oc-code">#${escHtml(o.code)}</b><div class="tag">${ago(o.created_at)} · ${CT(o.created_at)}</div></div>
       <div class="oc-hr">${o.open_reqs ? '<span class="oc-pill oc-bad">شكوى مفتوحة</span>' : ''}<span class="oc-pill oc-${ST_TONE[o.status] || 'info'}">${ST[o.status] || o.status}</span><b class="oc-tot">${LM.money(o.total)}</b></div></header>
     ${retBadge(o)}
+    ${cancelBox(o)}
     ${(!fin && thumbs.some((i) => !(i.price > 0))) ? '<div class="oc-alert"><b>فيه منتج سعره عند الطلب</b><span class="tag">حدّد سعر الوحدة تحت المنتج وبعدين احفظه. الإجمالي وبوليصة الشحن هيتحدّثوا تلقائيًا.</span></div>' : ''}
     ${pend ? `<div class="oc-alert"><b>الشحن قيد التأكيد</b><span class="tag">حدّد رسوم الشحن المتفق عليها لتفعيل الخطوة التالية.</span><div class="oc-fee"><input type="number" min="0" max="1000" inputmode="numeric" placeholder="رسوم الشحن (ج.م)" data-fee="${o.id}"><button class="btn" data-feeok="${o.id}">اعتماد</button></div></div>` : ''}
     <section class="oc-cust"><b>${escHtml(o.customer_name)}</b>${o.blocked ? ' <span class="tag" style="color:var(--color-xb3261e);font-weight:var(--fw-bold)">🚫 محظور</span>' : ''}${o.flag ? `<div class="tag" style="color:var(--color-xb3541e);font-weight:var(--fw-bold)">⚠️ ${escHtml(o.flag)}</div>` : ''}
@@ -583,6 +590,17 @@ function bindOrders(root) {
   root.addEventListener('click', async (e) => {
     const b = e.target.closest('button,a'); if (!b) return;
     if (b.dataset.det) { const m = b.closest('details'); if (m) m.open = false; return toggleOrderDetail(Number(b.dataset.det), b.dataset); }
+    if (b.dataset.reopen) {
+      const m = b.closest('details'); if (m) m.open = false;
+      const id = Number(b.dataset.id), o = ORD[id], target = b.dataset.reopen;
+      const why = (prompt('سبب إعادة فتح الطلب (مطلوب)') || '').trim().slice(0, 300);
+      if (!why) { LM.toast('اتلغت. اكتبوا السبب'); return; }
+      const body = { status: target, reopen_reason: why };
+      if (target === 'confirmed') { const via = (prompt('تم التأكيد عبر: اكتبوا call أو whatsapp') || '').trim(); if (!['call', 'whatsapp'].includes(via)) { LM.toast('اتلغت. اكتبوا call أو whatsapp'); return; } body.confirm_via = via; }
+      try { await ordPatch(id, body); LM.toast('اتفتح الطلب من جديد'); await refreshCard(id); }
+      catch (er) { if (er.status === 401) return logout401(); const c = er.data && er.data.error; LM.toast(c === 'stock_insufficient' ? 'المخزون المحجوز لا يكفي حاليًا' : c === 'reopen_online' ? 'الطلبات الإلكترونية لا يُعاد فتحها' : 'مش قادرين نعيد فتح الطلب'); }
+      return;
+    }
     if (b.dataset.next || b.dataset.act) {
       const m = b.closest('details'); if (m) m.open = false;
       const id = Number(b.dataset.id), o = ORD[id], nv = b.dataset.next || b.dataset.act, prev = o.status;
@@ -592,6 +610,7 @@ function bindOrders(root) {
       if (!(await ordTrkGate(o, nv))) return;
       const cg = await ordConfirmGate(o, nv); if (cg === null) return;
       let ovr = {};
+      if (nv === 'canceled') { const cr = prompt('سبب الإلغاء (اختياري)'); if (cr && cr.trim()) ovr.cancel_reason = cr.trim().slice(0, 300); }
       if (['confirmed', 'shipped', 'delivered'].includes(nv) && o.payment_method && o.payment_method !== 'cod' && o.payment_status !== 'paid' && o.status !== nv) {
         const why = prompt(`تحذير: الطلب ${o.code} دفع إلكتروني ولسه مدفعش (${o.payment_status || 'في انتظار الدفع'}). الأفضل تستنى الدفع. لو لازم تكمل، اكتبوا سبب التجاوز (هيتسجل باسمك):`);
         if (!why || why.trim().length < 5) { LM.toast('اتلغى. الطلب لسه مدفعش'); return; }
@@ -599,7 +618,7 @@ function bindOrders(root) {
       }
       o.status = nv; paintCard(o);
       try { await ordPatch(id, Object.assign({ status: nv }, cg, ovr)); LM.toast('اتحدثت الحالة'); refreshCard(id); }
-      catch (er) { if (er.status === 401) return logout401(); o.status = prev; paintCard(o); LM.toast(er.data && er.data.error === 'unpaid_online' ? 'الطلب ده دفع إلكتروني ولسه مدفعش' : er.data && er.data.error === 'shipping_pending' ? 'حدّد رسوم الشحن الأول' : er.data && er.data.error === 'tracking_required' ? 'لازم رقم بوليصة الشحن الأول' : er.data && er.data.error === 'price_required' ? 'حدّد أسعار كل المنتجات الأول' : er.data && er.data.error === 'order_final' ? 'الطلب ده مرتجع/ملغي ومينفعش يتغير' : 'مش قادرين نحدث الحالة'); }
+      catch (er) { if (er.status === 401) return logout401(); o.status = prev; paintCard(o); LM.toast(er.data && er.data.error === 'stock_insufficient' ? 'لا يمكن تأكيد الطلب: المخزون المحجوز للطلبات المؤكدة لا يكفي حاليًا' : er.data && er.data.error === 'unpaid_online' ? 'الطلب ده دفع إلكتروني ولسه مدفعش' : er.data && er.data.error === 'shipping_pending' ? 'حدّد رسوم الشحن الأول' : er.data && er.data.error === 'tracking_required' ? 'لازم رقم بوليصة الشحن الأول' : er.data && er.data.error === 'price_required' ? 'حدّد أسعار كل المنتجات الأول' : er.data && er.data.error === 'order_final' ? 'الطلب ده مرتجع/ملغي ومينفعش يتغير' : 'مش قادرين نحدث الحالة'); }
       return;
     }
     if (b.dataset.lpok) {

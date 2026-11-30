@@ -306,7 +306,8 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
       let subtotal = 0, cardOnly = false;
       const lines: any[] = [];
       for (const it of items) {
-        const qty = Math.max(1, Math.min(20, Number(it.qty) || 1));
+        const qty = Number(it.qty);
+        if (!Number.isInteger(qty) || qty < 1 || qty > 20) return json(reply, { error: 'bad_quantity', product_id: it.product_id }, 400);
         const p: any = await Product.findOne({ id: Number(it.product_id), active: 1, status: 'live' }).lean();
         if (!p) return json(reply, { error: 'unknown product ' + it.product_id }, 400);
         if (/card-only/i.test(String(p.tags || ''))) cardOnly = true;

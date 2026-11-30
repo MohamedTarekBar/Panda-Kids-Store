@@ -74,6 +74,7 @@ describe('checkout', () => {
     expect((await order({ phone: '123' })).statusCode).toBe(400);
     expect((await order({ items: [] })).statusCode).toBe(400);
     expect((await order({ items: [{ product_id: 999, qty: 1 }] })).statusCode).toBe(400);
+    for (const q of [-3, 0, 2.5, 21, 'x', null]) expect((await order({ phone: '01000000012', items: [{ product_id: 1, qty: q }] })).json().error).toBe('bad_quantity');
   });
 
   it('refuses more than the available stock', async () => {
