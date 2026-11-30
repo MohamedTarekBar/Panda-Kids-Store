@@ -37,7 +37,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
 
   // GET /api/auth/me
   app.get('/api/auth/me', async (req, reply) => {
-    const u = await authSoc(req, env.ADMIN_PASSWORD);
+    const u = await authSoc(req, env.TOKEN_SECRET);
     return u ? json(reply, { user: u }) : json(reply, { error: 'unauthorized' }, 401);
   });
 
@@ -54,7 +54,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
     if (t.aud !== env.GOOGLE_CLIENT_ID || !['accounts.google.com', 'https://accounts.google.com'].includes(t.iss) || Number(t.exp) < Date.now() / 1000 || !t.sub) return json(reply, { error: 'invalid_token' }, 401);
     const u = await upsertUser('google', t.sub, t.email_verified === 'true' || t.email_verified === true ? t.email : '', t.name || '');
     try { await saveGoogleProfile(u.id, t); } catch { /* best effort */ }
-    return json(reply, { ok: true, token: await makeSocToken(env.ADMIN_PASSWORD, u.id), user: { name: u.name, email: u.email, provider: 'google' } });
+    return json(reply, { ok: true, token: await makeSocToken(env.TOKEN_SECRET, u.id), user: { name: u.name, email: u.email, provider: 'google' } });
   });
 
   // POST /api/auth/facebook {access_token}
@@ -69,7 +69,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
     const me: any = await fetch('https://graph.facebook.com/me?fields=id,name,email&access_token=' + encodeURIComponent(tok)).then((r) => r.json()).catch(() => null);
     if (!me || !me.id || String(me.id) !== String(d.data.user_id)) return json(reply, { error: 'invalid_token' }, 401);
     const u = await upsertUser('facebook', me.id, me.email || '', me.name || '');
-    return json(reply, { ok: true, token: await makeSocToken(env.ADMIN_PASSWORD, u.id), user: { name: u.name, email: u.email, provider: 'facebook' } });
+    return json(reply, { ok: true, token: await makeSocToken(env.TOKEN_SECRET, u.id), user: { name: u.name, email: u.email, provider: 'facebook' } });
   });
 
   // POST /api/otp/send {phone, email?} -> WhatsApp first, email fallback
@@ -90,7 +90,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
     else if (mail && await sendEmail(env, email, code).catch(() => false)) channel = 'email';
     if (!channel) return json(reply, { error: 'send_failed' }, 502);
     await OtpCode.updateMany({ phone, used: 0 }, { $set: { used: 1 } });
-    await OtpCode.create({ id: await nextId('otp_codes'), phone, code_hash: await codeHash(env.ADMIN_PASSWORD, phone, code), channel, exp: now + 300, created: now });
+    await OtpCode.create({ id: await nextId('otp_codes'), phone, code_hash: await codeHash(env.TOKEN_SECRET, phone, code), channel, exp: now + 300, created: now });
     return json(reply, { ok: true, channel, expires_in: 300 });
   });
 
@@ -104,13 +104,13 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
     const r: any = await OtpCode.findOne({ phone, used: 0, exp: { $gt: now } }).sort({ id: -1 }).lean();
     if (!r) return json(reply, { error: 'expired' }, 400);
     if (r.tries >= 5) { await OtpCode.updateOne({ id: r.id }, { $set: { used: 1 } }); return json(reply, { error: 'too_many_tries' }, 429); }
-    if (!safeEq(String(r.code_hash), await codeHash(env.ADMIN_PASSWORD, phone, code))) {
+    if (!safeEq(String(r.code_hash), await codeHash(env.TOKEN_SECRET, phone, code))) {
       await OtpCode.updateOne({ id: r.id }, { $inc: { tries: 1 } });
       return json(reply, { error: 'wrong_code' }, 400);
     }
     await OtpCode.updateOne({ id: r.id }, { $set: { used: 1 } });
     const exp = now + 1800;
-    const sig = await mac(env.ADMIN_PASSWORD, 'ptok', `${phone}|${exp}`);
+    const sig = await mac(env.TOKEN_SECRET, 'ptok', `${phone}|${exp}`);
     return json(reply, { ok: true, verified_token: `${phone}.${exp}.${sig}` });
   });
 
@@ -127,7 +127,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
     const code = newCode(), now = Math.floor(Date.now() / 1000);
     if (!(await sendEmail(env, email, code).catch(() => false))) return json(reply, { error: 'send_failed' }, 502);
     await OtpCode.updateMany({ phone: 'e:' + email, used: 0 }, { $set: { used: 1 } });
-    await OtpCode.create({ id: await nextId('otp_codes'), phone: 'e:' + email, code_hash: await codeHash(env.ADMIN_PASSWORD, 'e:' + email, code), channel: 'email', exp: now + 300, created: now });
+    await OtpCode.create({ id: await nextId('otp_codes'), phone: 'e:' + email, code_hash: await codeHash(env.TOKEN_SECRET, 'e:' + email, code), channel: 'email', exp: now + 300, created: now });
     return json(reply, { ok: true, expires_in: 300 });
   });
 
@@ -141,16 +141,16 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
       if (await tooMany('demo_try', 'all', 20, 3600)) return json(reply, { error: 'too_many' }, 429);
       if (!(await sameSecret(code, String(env.DEMO_CODE).trim()))) return json(reply, { error: 'wrong_code' }, 400);
       const d = await upsertUser('demo', email, email, 'حساب تجريبي');
-      return json(reply, { ok: true, token: await makeSocToken(env.ADMIN_PASSWORD, d.id, 60 * 60 * 24 * 7), user: { name: d.name, email: d.email, provider: 'demo' } });
+      return json(reply, { ok: true, token: await makeSocToken(env.TOKEN_SECRET, d.id, 60 * 60 * 24 * 7), user: { name: d.name, email: d.email, provider: 'demo' } });
     }
     const key = 'e:' + email, now = Math.floor(Date.now() / 1000);
     const r: any = await OtpCode.findOne({ phone: key, used: 0, exp: { $gt: now } }).sort({ id: -1 }).lean();
     if (!r) return json(reply, { error: 'expired' }, 400);
     if (r.tries >= 5) { await OtpCode.updateOne({ id: r.id }, { $set: { used: 1 } }); return json(reply, { error: 'too_many_tries' }, 429); }
-    if (!safeEq(String(r.code_hash), await codeHash(env.ADMIN_PASSWORD, key, code))) { await OtpCode.updateOne({ id: r.id }, { $inc: { tries: 1 } }); return json(reply, { error: 'wrong_code' }, 400); }
+    if (!safeEq(String(r.code_hash), await codeHash(env.TOKEN_SECRET, key, code))) { await OtpCode.updateOne({ id: r.id }, { $inc: { tries: 1 } }); return json(reply, { error: 'wrong_code' }, 400); }
     await OtpCode.updateOne({ id: r.id }, { $set: { used: 1 } });
     const u = await upsertUser('email', email, email, String(b.name || '').slice(0, 80));
-    return json(reply, { ok: true, token: await makeSocToken(env.ADMIN_PASSWORD, u.id), user: { name: u.name, email: u.email, provider: 'email' } });
+    return json(reply, { ok: true, token: await makeSocToken(env.TOKEN_SECRET, u.id), user: { name: u.name, email: u.email, provider: 'email' } });
   });
 
   // GET/PUT /api/auth/profile - saved delivery details on the account
@@ -165,7 +165,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
   const isEmpty = (d: any) => !d || !(d.addr || d.city || d.gov || d.phone || d.name);
 
   app.get('/api/auth/profile', async (req, reply) => {
-    const u = await authSoc(req, env.ADMIN_PASSWORD);
+    const u = await authSoc(req, env.TOKEN_SECRET);
     if (!u) return json(reply, { error: 'unauthorized' }, 401);
     const r: any = await SocialUser.findOne({ id: u.id }).lean();
     const home = P(r && r.delivery_json), work = P(r && r.work_json);
@@ -175,7 +175,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
   });
 
   app.put('/api/auth/profile', async (req, reply) => {
-    const u = await authSoc(req, env.ADMIN_PASSWORD);
+    const u = await authSoc(req, env.TOKEN_SECRET);
     if (!u) return json(reply, { error: 'unauthorized' }, 401);
     const b: any = req.body || {};
     const r: any = await SocialUser.findOne({ id: u.id }).lean();
@@ -206,7 +206,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
 
   // GET /api/auth/orders - the signed-in user's orders
   app.get('/api/auth/orders', async (req, reply) => {
-    const u = await authSoc(req, env.ADMIN_PASSWORD);
+    const u = await authSoc(req, env.TOKEN_SECRET);
     if (!u) return json(reply, { error: 'unauthorized' }, 401);
     const rows: any[] = await Order.find({ social_user_id: u.id }).sort({ id: -1 }).limit(50).lean();
     const orders = rows.map((o) => ({ code: o.code, phone: o.phone, status: o.status, total: o.total, created_at: o.created_at, payment_method: o.payment_method, payment_status: o.payment_status, unpaid: !!o.payment_method && o.payment_method !== 'cod' && o.payment_status !== 'paid' && o.status !== 'canceled', can_cancel: canCancel(o), cancel: cancelInfo(o) }));
@@ -215,7 +215,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
 
   // GET/POST /api/auth/reviews
   app.get('/api/auth/reviews', async (req, reply) => {
-    const u = await authSoc(req, env.ADMIN_PASSWORD);
+    const u = await authSoc(req, env.TOKEN_SECRET);
     if (!u) return json(reply, { error: 'unauthorized' }, 401);
     const mine: any[] = (await Review.find({ social_user_id: u.id }).sort({ id: -1 }).limit(100).lean()).map((r: any) => ({ id: r.id, product_id: r.product_id, product_name: r.product_name, order_code: r.order_code, rating: r.rating, body: r.body, status: r.status, staff_reply: r.staff_reply, created_at: r.created_at }));
     const delivered: any[] = await Order.find({ social_user_id: u.id, status: 'delivered' }).sort({ id: -1 }).limit(100).lean();
@@ -231,7 +231,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
   });
 
   app.post('/api/auth/reviews', async (req, reply) => {
-    const u = await authSoc(req, env.ADMIN_PASSWORD);
+    const u = await authSoc(req, env.TOKEN_SECRET);
     if (!u) return json(reply, { error: 'unauthorized' }, 401);
     const b: any = req.body || {};
     const rating = Math.round(Number(b.rating)); const body = S(b.body, 600); const pid = Number(b.product_id); const code = S(b.order_code, 40);
@@ -247,7 +247,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
 
   // GET/POST /api/auth/requests - account deletion + order disputes
   app.get('/api/auth/requests', async (req, reply) => {
-    const u = await authSoc(req, env.ADMIN_PASSWORD);
+    const u = await authSoc(req, env.TOKEN_SECRET);
     if (!u) return json(reply, { error: 'unauthorized' }, 401);
     const rows: any[] = await CustRequest.find({ social_user_id: u.id }).sort({ id: -1 }).limit(30).lean();
     const requests = rows.map((r) => ({ id: r.id, kind: r.kind, order_code: r.order_code, reason: r.reason, details: r.details, status: r.status, staff_reply: r.staff_reply, created_at: r.created_at }));
@@ -255,7 +255,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
   });
 
   app.post('/api/auth/requests', async (req, reply) => {
-    const u = await authSoc(req, env.ADMIN_PASSWORD);
+    const u = await authSoc(req, env.TOKEN_SECRET);
     if (!u) return json(reply, { error: 'unauthorized' }, 401);
     const b: any = req.body || {};
     const kind = b.kind === 'delete' ? 'delete' : b.kind === 'dispute' ? 'dispute' : '';
@@ -284,7 +284,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
 
   // POST /api/auth/delete - delete the signed-in account
   app.post('/api/auth/delete', async (req, reply) => {
-    const u = await authSoc(req, env.ADMIN_PASSWORD);
+    const u = await authSoc(req, env.TOKEN_SECRET);
     if (!u) return json(reply, { error: 'unauthorized' }, 401);
     await Order.updateMany({ social_user_id: u.id }, { $set: { social_user_id: null } });
     if (u.email) await OtpCode.deleteMany({ phone: 'e:' + String(u.email).toLowerCase() });

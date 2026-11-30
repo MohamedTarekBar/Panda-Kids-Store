@@ -19,7 +19,7 @@ export function normPhone(s: unknown): string {
 }
 export const digits = (p: unknown) => String(p || '').replace(/[\s-]/g, '');
 
-// --- D1-style rate limiter on rate_log (fail-open, same semantics as live) ---
+// --- D1-style rate limiter on rate_log (fails closed on DB error) ---
 export async function tooMany(kind: string, key: unknown, limit: number, windowSec: number): Promise<boolean> {
   const k = String(key || 'unknown').slice(0, 80);
   const since = new Date(Date.now() - windowSec * 1000).toISOString().slice(0, 19).replace('T', ' ');
@@ -28,7 +28,7 @@ export async function tooMany(kind: string, key: unknown, limit: number, windowS
     const n = await RateLog.countDocuments({ kind, key: k, ts: { $gte: since } });
     if (Math.random() < 0.01) await RateLog.deleteMany({ ts: { $lt: new Date(Date.now() - 86400000).toISOString().slice(0, 19).replace('T', ' ') } });
     return n > limit;
-  } catch { return false; }
+  } catch { return true; } // fail closed: if the limiter cannot count, refuse rather than allow unlimited attempts
 }
 /** Client address as resolved by Fastify from the trusted proxy hops (TRUST_PROXY_HOPS). Forwarding headers a caller sets itself are never read, so a rotating X-Forwarded-For cannot dodge the rate limits. */
 export const clientIp = (request: FastifyRequest) => request.ip || 'unknown';

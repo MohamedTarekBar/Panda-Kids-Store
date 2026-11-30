@@ -38,7 +38,7 @@ describe('authorization: every staff/vendor route refuses anonymous and forged c
     expect(bad).toEqual([]);
   }, 60000);
   it('forged / tampered / wrong-secret tokens', async () => {
-    const good = await makeStaffToken(process.env.ADMIN_PASSWORD!, 'admin', 'owner');
+    const good = await makeStaffToken(process.env.TOKEN_SECRET!, 'admin', 'owner');
     const forged = await makeStaffToken('some-other-secret', 'admin', 'owner');
     const [a, b] = good.split('.');
     const tampered = [a, b.slice(0, -2) + (b.endsWith('AA') ? 'BB' : 'AA')].join('.');
@@ -48,7 +48,7 @@ describe('authorization: every staff/vendor route refuses anonymous and forged c
     }
   });
   it('an expired token is refused', async () => {
-    const t = await makeStaffToken(process.env.ADMIN_PASSWORD!, 'admin', 'owner', -10);
+    const t = await makeStaffToken(process.env.TOKEN_SECRET!, 'admin', 'owner', -10);
     expect((await ctx.app.inject({ method: 'GET', url: '/api/admin/settings', headers: { ...H, authorization: 'Bearer ' + t } })).statusCode).toBe(401);
   });
 });
@@ -124,9 +124,9 @@ describe('credentials and tokens', () => {
   });
   it('a customer token never opens the staff API, and a staff token never acts as a customer', async () => {
     const { makeSocToken } = await import('../src/lib/live.js');
-    const cust = await makeSocToken(process.env.ADMIN_PASSWORD!, 1);
+    const cust = await makeSocToken(process.env.TOKEN_SECRET!, 1);
     expect((await ctx.app.inject({ method: 'GET', url: '/api/admin/settings', headers: { ...H, authorization: 'Bearer ' + cust } })).statusCode).toBe(401);
-    const staff = await makeStaffToken(process.env.ADMIN_PASSWORD!, 'admin', 'owner');
+    const staff = await makeStaffToken(process.env.TOKEN_SECRET!, 'admin', 'owner');
     expect((await ctx.app.inject({ method: 'GET', url: '/api/auth/orders', headers: { ...H, authorization: 'Bearer ' + staff } })).statusCode).toBe(401);
   });
   it('a spoofed X-Forwarded-For cannot dodge the login lockout', async () => {
@@ -152,5 +152,26 @@ describe('admin UI output encoding', () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../../frontend/public/assets/js/admin.js', import.meta.url), 'utf8');
     expect(src).toMatch(/function escHtml\(s\) \{[^\n]*&#39;/);
+  });
+});
+
+describe('secrets and limiter hardening', () => {
+  it('no hard-coded test key remains in the order service', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../src/application/OrderService.ts', import.meta.url), 'utf8');
+    expect(src).not.toMatch(/tp-[0-9a-z]{6,}/);
+  });
+  it('isTestKey is off unless an env key is set and matches', async () => {
+    const { isTestKey } = await import('../src/application/OrderService.js');
+    expect(isTestKey({}, 'anything')).toBe(false);
+    expect(isTestKey({ TEST_PREVIEW_KEY: '' }, '')).toBe(false);
+    expect(isTestKey({ TEST_PREVIEW_KEY: 'k1' }, 'k1')).toBe(true);
+    expect(isTestKey({ TEST_PREVIEW_KEY: 'k1' }, 'k2')).toBe(false);
+  });
+  it('tokens are signed with TOKEN_SECRET, not the admin password', async () => {
+    const { makeStaffToken, authRole } = await import('../src/lib/auth.js');
+    const t = await makeStaffToken(process.env.ADMIN_PASSWORD!, 'admin', 'owner');
+    const r = await authRole({ headers: { authorization: 'Bearer ' + t } } as any, process.env.TOKEN_SECRET!).catch(() => null);
+    expect(r).toBeNull();
   });
 });

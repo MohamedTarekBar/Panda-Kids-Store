@@ -7,7 +7,7 @@ let ctx: TestContext;
 let owner: Record<string, string>, vendor: Record<string, string>;
 beforeAll(async () => {
   ctx = await makeApp();
-  const secret = process.env.ADMIN_PASSWORD!;
+  const secret = process.env.TOKEN_SECRET!;
   await Staff.create([
     { id: 1, username: 'admin', role: 'owner', active: 1, display_name: 'Owner' },
     { id: 2, username: 'shop1', role: 'vendor', active: 1, display_name: 'Shop One', commission_pct: 10 },

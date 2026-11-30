@@ -38,8 +38,12 @@ const envSchema = z
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
 
     // --- storefront behaviour (same keys as the live Pages env) ---
-    /** Signs staff and customer tokens; also the fallback admin login password. */
+    /** Owner login password (seed / SYNC_OWNER_PASSWORD only). Does NOT sign tokens. */
     ADMIN_PASSWORD: z.string().min(8).default(DEV_ADMIN_PASSWORD),
+    /** Signs staff, customer and OTP tokens. Unset = random per boot (sessions end on restart). */
+    TOKEN_SECRET: z.string().default(''),
+    /** Optional key that lets QA place non-counted test orders and preview hidden products. Empty = feature off. */
+    TEST_PREVIEW_KEY: z.string().default(''),
     SHIPPING_FEE: z.string().default('0'),
     MAX_ORDER_VALUE: z.string().default('20000'),
     REVIEW_ORDER_VALUE: z.string().default('5000'),
@@ -66,8 +70,9 @@ const envSchema = z
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;
     if (env.ADMIN_PASSWORD === DEV_ADMIN_PASSWORD) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ADMIN_PASSWORD'], message: 'must be set in production (it signs every token)' });
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ADMIN_PASSWORD'], message: 'must be set in production' });
     }
+    if (env.DEMO_EMAIL && env.DEMO_CODE) console.warn('WARNING: demo sign-in (DEMO_EMAIL/DEMO_CODE) is enabled in production. Unset both for a real deployment.');
     if (env.FRONTEND_DIST && !env.FRONTEND_DIST.startsWith('/')) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['FRONTEND_DIST'], message: 'must be an absolute path' });
     }
@@ -94,12 +99,14 @@ export interface AppConfig {
 }
 
 const LIVE_ENV_KEYS = [
-  'ADMIN_PASSWORD', 'SHIPPING_FEE', 'MAX_ORDER_VALUE', 'REVIEW_ORDER_VALUE', 'LOGIN_REQUIRED',
+  'ADMIN_PASSWORD', 'TOKEN_SECRET', 'TEST_PREVIEW_KEY', 'SHIPPING_FEE', 'MAX_ORDER_VALUE', 'REVIEW_ORDER_VALUE', 'LOGIN_REQUIRED',
   'DEMO_EMAIL', 'DEMO_CODE', 'GOOGLE_CLIENT_ID', 'FB_APP_ID', 'FB_APP_SECRET',
   'RESEND_API_KEY', 'OTP_EMAIL_FROM', 'WA_ACCESS_TOKEN', 'WA_PHONE_NUMBER_ID', 'WA_TEMPLATE_NAME',
   'WA_TEMPLATE_LANG', 'XPAY_SECRET_KEY', 'XPAY_WEBHOOK_SECRET', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID',
 ] as const;
 
+import { randomBytes } from 'node:crypto';
+const await_free_random = () => randomBytes(32).toString('hex');
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
@@ -109,6 +116,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const e = parsed.data;
   const liveEnv: Record<string, string> = {};
   for (const key of LIVE_ENV_KEYS) liveEnv[key] = String(e[key]);
+  if (!liveEnv.TOKEN_SECRET || liveEnv.TOKEN_SECRET.length < 16) {
+    if (liveEnv.TOKEN_SECRET) throw new Error('TOKEN_SECRET must be at least 16 characters');
+    liveEnv.TOKEN_SECRET = (e.NODE_ENV === 'production' ? '' : 'dev-token-secret-') + (await_free_random());
+  }
   return {
     nodeEnv: e.NODE_ENV,
     isProduction: e.NODE_ENV === 'production',

@@ -11,7 +11,8 @@ import {
 } from '../lib/live.js';
 import { loginRequired } from '../routes/authcust.js';
 
-export const TP_KEY = 'tp-7k3q9x2m';
+/** QA preview key from env; empty = off. */
+export const isTestKey = (env: { TEST_PREVIEW_KEY?: string }, v: unknown) => !!env.TEST_PREVIEW_KEY && typeof v === 'string' && v === env.TEST_PREVIEW_KEY;
 export interface OrderResult { status: number; body: unknown }
 const out = (body: unknown, status = 200): OrderResult => ({ status, body });
 const clean = (s: unknown, n = 200) => String(s ?? '').trim().slice(0, n);
@@ -19,11 +20,37 @@ const clean = (s: unknown, n = 200) => String(s ?? '').trim().slice(0, n);
 export class OrderService {
   constructor(private readonly env: any) {}
 
+  /** Phones with an order being placed right now. Closes the read-then-write gap in the duplicate guard (one API process). */
+  private readonly inflight = new Set<string>();
+
   async place(req: FastifyRequest): Promise<OrderResult> {
+    const raw: any = req.body && typeof req.body === 'object' ? req.body : {};
+    const key = normPhone(raw.phone);
+    if (/^01\d{9}$/.test(key)) {
+      if (this.inflight.has(key)) return out({ error: 'rate_limited', retry_after: 5 }, 429);
+      this.inflight.add(key);
+      try { return await this.placeInner(req); } finally { this.inflight.delete(key); }
+    }
+    return this.placeInner(req);
+  }
+
+  /** After the order rows exist, confirm no line is over-committed (two buyers racing for the last unit). If it is, undo this order. */
+  private async stockHeld(oid: number, lines: any[]): Promise<{ product: string } | null> {
+    for (const l of lines) {
+      const p: any = l.variant_id == null ? await Product.findOne({ id: l.product_id }).lean() : null;
+      const v: any = l.variant_id != null ? await ProductVariant.findOne({ id: l.variant_id }).lean() : null;
+      const stock = l.variant_id != null ? v?.stock : p?.stock;
+      if (stock == null) continue;
+      if ((await heldQty(l.product_id, l.variant_id ?? null)) > Number(stock)) return { product: l.name };
+    }
+    return null;
+  }
+
+  private async placeInner(req: FastifyRequest): Promise<OrderResult> {
     const env = this.env;
     let b: any;
     try { b = typeof req.body === 'object' ? req.body : JSON.parse(String(req.body)); } catch { return out({ error: 'bad json' }, 400); }
-    const soc = await authSoc(req, env.ADMIN_PASSWORD);
+    const soc = await authSoc(req, env.TOKEN_SECRET);
     if (!soc && loginRequired(env)) return out({ error: 'login_required' }, 401);
     const name = clean(b.customer_name, 100);
     const phone = normPhone(b.phone);
@@ -61,7 +88,7 @@ export class OrderService {
         fee = Number(shipRow.fee) || 0;
       }
       await sweepHolds();
-      const authz = (req.headers.authorization || '').length > 20 ? await authRole(req, env.ADMIN_PASSWORD).catch(() => null) : null;
+      const authz = (req.headers.authorization || '').length > 20 ? await authRole(req, env.TOKEN_SECRET).catch(() => null) : null;
       if (coupon && !soc && !authz) { const afc = await affByCode(coupon); if (!afc) return out({ error: 'coupon', reason: 'login_required' }, 400); }
       const priced = await this.priceItems(items, clean, !!authz);
       if ('status' in priced) return priced;
@@ -86,7 +113,7 @@ export class OrderService {
 
       const ip = clientIp(req);
       const isAdmin = !!authz;
-      const isTest = isAdmin || (b.tp === TP_KEY);
+      const isTest = isAdmin || (isTestKey(env, b.tp));
       if (!isTest && await tooMany('order_phone', phone, 3, 600)) return out({ error: 'rate_limited', retry_after: await retryAfter('order_phone', phone, 600) }, 429);
       if (!isTest && dev && await tooMany('order_dev', dev, 8, 3600)) return out({ error: 'rate_limited', retry_after: await retryAfter('order_dev', dev, 3600) }, 429);
       if (!isTest && !dev && await tooMany('order_ip', ip, 30, 3600)) return out({ error: 'rate_limited', retry_after: await retryAfter('order_ip', ip, 3600) }, 429);
@@ -114,7 +141,11 @@ export class OrderService {
         const over = Number(await settingGet('free_shipping_over')) || 0;
         if (over > 0 && (subtotal - discount) >= over) { fee = 0; freeApplied = true; }
       } catch { /* */ }
-      const code = 'P-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + String(Math.floor(1000 + Math.random() * 9000));
+      let code = '';
+      for (let i = 0; i < 8; i++) {
+        code = 'P-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + String(Math.floor(1000 + Math.random() * 9000));
+        if (!(await Order.exists({ code }))) break;
+      }
       const total = Math.max(0, subtotal - discount) + fee;
       const shippingPending = !shipRow && !freeApplied && !(Number(env.SHIPPING_FEE) > 0);
       if (b.expected_total != null && Number.isFinite(Number(b.expected_total)) && Math.abs(Number(b.expected_total) - total) > 0.001) return out({ error: 'total_changed', total }, 409);
@@ -168,6 +199,12 @@ export class OrderService {
       } catch { /* ignore */ }
       for (const l of lines) {
         await OrderItem.create({ id: await nextId('order_items'), order_id: oid, product_id: l.product_id, code: l.code, name: l.name, size: l.size, color: l.color, variant_id: l.variant_id, qty: l.qty, price: l.price });
+      }
+      const over = await this.stockHeld(oid, lines);
+      if (over) {
+        await OrderItem.deleteMany({ order_id: oid });
+        await Order.deleteOne({ id: oid });
+        return out({ error: 'out_of_stock', product: over.product, left: 0 }, 400);
       }
       try {
         const vendors = [...new Set(lines.map((l) => l.vendor).filter(Boolean))] as string[];

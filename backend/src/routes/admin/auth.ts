@@ -80,7 +80,7 @@ export async function authRoutes(app: FastifyInstance, env: Env) {
       if (needsUpgrade(staff.pass_hash)) await Staff.updateOne({ id: staff.id }, { $set: { pass_hash: await hashPassword(staff.salt, password) } }); // upgrade the old hash format
       await logActivity(staff.username, staff.role, 'auth', 'login', staff.username, 'سجّل دخول');
       return json(reply, {
-        token: await makeStaffToken(env.ADMIN_PASSWORD, staff.username, staff.role),
+        token: await makeStaffToken(env.TOKEN_SECRET, staff.username, staff.role),
         role: staff.role,
         name: staff.username,
         display_name: staff.display_name || '',

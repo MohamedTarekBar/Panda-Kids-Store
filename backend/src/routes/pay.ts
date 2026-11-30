@@ -40,6 +40,7 @@ export async function payRoutes(app: FastifyInstance, env: any) {
   // POST /api/pay/xpay {code} -> {url} for the hosted checkout
   app.post('/api/pay/xpay', async (req, reply) => {
     if (!env.XPAY_SECRET_KEY) return json(reply, { error: 'xpay_not_configured' }, 503);
+    if (await tooMany('pay_xpay', clientIp(req), 20, 600)) return json(reply, { error: 'too_many' }, 429);
     const b: any = req.body || {};
     const o: any = await Order.findOne({ code: String(b.code || '') }).lean();
     if (!o || o.payment_method !== 'xpay' || o.payment_status === 'paid' || ['canceled', 'returned', 'returned_shipment', 'returned_customer'].includes(o.status)) return json(reply, { error: 'invalid_order' }, 400);
@@ -65,7 +66,7 @@ export async function payRoutes(app: FastifyInstance, env: any) {
       if (Object.keys(d).length) body.customerDetails = d;
     } catch { /* prefill is optional */ }
     try { if (o.pay_types) body.paymentMethodTypes = String(o.pay_types).split(','); } catch { /* */ }
-    const r = await fetch('https://api.xpay.app/checkout/sessions', { method: 'POST', headers: { Authorization: 'Bearer ' + env.XPAY_SECRET_KEY, 'Content-Type': 'application/json', 'Idempotency-Key': 'ord-' + o.code + '-' + Date.now() }, body: JSON.stringify(body) });
+    const r = await fetch('https://api.xpay.app/checkout/sessions', { method: 'POST', headers: { Authorization: 'Bearer ' + env.XPAY_SECRET_KEY, 'Content-Type': 'application/json', 'Idempotency-Key': 'ord-' + o.code + '-' + String(o.pay_expires_at || 'new') }, body: JSON.stringify(body) });
     const d: any = await r.json().catch(() => ({}));
     if (!r.ok || !d.url) return json(reply, { error: 'xpay_error', status: r.status }, 502);
     try {

@@ -8,7 +8,7 @@ const T1 = 'A'.repeat(22), T2 = 'B'.repeat(22), T3 = 'C'.repeat(22), T4 = 'D'.re
 beforeAll(async () => {
   ctx = await makeApp();
   await Staff.create({ id: 1, username: 'admin', role: 'owner', active: 1, display_name: 'Owner' });
-  owner = { 'user-agent': UA, authorization: 'Bearer ' + (await makeStaffToken(process.env.ADMIN_PASSWORD!, 'admin', 'owner')), 'content-type': 'application/json' };
+  owner = { 'user-agent': UA, authorization: 'Bearer ' + (await makeStaffToken(process.env.TOKEN_SECRET!, 'admin', 'owner')), 'content-type': 'application/json' };
   const mk = (id: number, t: string, extra: any = {}) => Order.create({ id, code: `P-20260101-${9000 + id}`, status: 'new', track_token: t, total: 300, subtotal: 300, created_at: '2026-01-01 10:00:00', payment_method: 'cod', ...extra });
   await mk(701, T1); await mk(702, T2, { status: 'confirmed' }); await mk(703, T3, { payment_method: 'xpay', payment_status: 'awaiting' }); await mk(704, T4);
 });

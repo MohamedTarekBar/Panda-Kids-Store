@@ -14,8 +14,7 @@ import {
 } from '../lib/live.js';
 
 import { canCancel, cancelInfo } from '../lib/orderview.js';
-import { OrderService, TP_KEY } from '../application/OrderService.js';
-export { TP_KEY };
+import { OrderService, isTestKey } from '../application/OrderService.js';
 
 /** The public product columns, in the live SELECT order (contract: same keys, same order). */
 const PROD_COLS = ('id code sku slug name category subcategory description short_description price old_price sizes image_url images color_images cutout_image stock '
@@ -32,7 +31,7 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
 
   // GET /api/products - public catalog (active products only)
   app.get('/api/products', async (req: FastifyRequest, reply) => {
-    const preview = (req.query as any).tp === TP_KEY;
+    const preview = isTestKey(env, (req.query as any).tp);
     try {
       const q: any = { active: 1, status: 'live', price: { $gt: 0 }, name: { $not: /^ZZTEST/ } };
       if (!preview) q.name = { $not: /^(ZZTEST|تجربة)/ };
@@ -154,8 +153,8 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
     try {
       const af = await affByCode(code);
       if (af && af.status === 'active') return json(reply, { ok: true, discount: 0, affiliate: true });
-      const soc = await authSoc(req, env.ADMIN_PASSWORD);
-      const staff = soc ? null : await authRole(req, env.ADMIN_PASSWORD).catch(() => null);
+      const soc = await authSoc(req, env.TOKEN_SECRET);
+      const staff = soc ? null : await authRole(req, env.TOKEN_SECRET).catch(() => null);
       if (!soc && !staff) return json(reply, { ok: false, reason: 'login_required' });
       const cust: any = phone ? await Customer.findOne({ phone }).lean() : null;
       const ah = b.address ? await addrHash(b.governorate, b.address) : '';
@@ -171,7 +170,7 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
     const code = String(u.offer || '').trim().toUpperCase().slice(0, 40);
     if (!code) return json(reply, { offer: false });
     try {
-      const soc = await authSoc(req, env.ADMIN_PASSWORD);
+      const soc = await authSoc(req, env.TOKEN_SECRET);
       if (!soc) return json(reply, { offer: false });
       const phone = normPhone(u.phone || '');
       const cust: any = phone ? await Customer.findOne({ phone }).lean() : null;
@@ -195,7 +194,7 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
       let o: any = null;
       if (/^[A-Za-z0-9_-]{22}$/.test(t)) o = await Order.findOne({ track_token: t }).lean();
       else {
-        const soc = await authSoc(req, env.ADMIN_PASSWORD);
+        const soc = await authSoc(req, env.TOKEN_SECRET);
         if (!soc) return json(reply, { error: 'not found' }, 404);
         o = await Order.findOne({ code, social_user_id: soc.id }).lean();
       }
@@ -237,7 +236,7 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
       let o: any = null;
       if (/^[A-Za-z0-9_-]{22}$/.test(t)) o = await Order.findOne({ track_token: t }).lean();
       else if (code) {
-        const soc = await authSoc(req, env.ADMIN_PASSWORD);
+        const soc = await authSoc(req, env.TOKEN_SECRET);
         if (soc) o = await Order.findOne({ code, social_user_id: soc.id }).lean();
       }
       if (!o) return json(reply, { error: 'not_found' }, 404);

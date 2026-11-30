@@ -1,5 +1,5 @@
 # One image: Fastify API + built Angular storefront (same origin), plus MongoDB.
-#   cp backend/.env.example backend/.env   (set ADMIN_PASSWORD)
+#   cp backend/.env.example backend/.env   (set ADMIN_PASSWORD and TOKEN_SECRET)
 #   docker compose up --build              -> http://localhost:4000
 services:
   mongo:

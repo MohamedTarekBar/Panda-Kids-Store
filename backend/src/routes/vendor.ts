@@ -11,7 +11,7 @@ const send = (reply: any, data: unknown, status = 200) => reply.header('Cache-Co
 
 export async function vendorRoutes(app: FastifyInstance, env: Record<string, string>) {
   const vendorOnly = async (req: any) => {
-    const a = await authRole(req, env.ADMIN_PASSWORD || '');
+    const a = await authRole(req, env.TOKEN_SECRET || '');
     return a && a.role === 'vendor' ? a : null;
   };
 

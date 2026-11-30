@@ -11,7 +11,7 @@ export const json = (reply: FastifyReply, data: unknown, status = 200, extra: Re
 };
 
 /** The signed-in staff member, or null. */
-export const auth = (req: FastifyRequest, env: Env): Promise<StaffAuth | null> => authRole(req, env.ADMIN_PASSWORD || '');
+export const auth = (req: FastifyRequest, env: Env): Promise<StaffAuth | null> => authRole(req, env.TOKEN_SECRET || '');
 
 /** Owner only (settings, money, staff). */
 export async function owner(req: FastifyRequest, env: Env): Promise<StaffAuth | null> {

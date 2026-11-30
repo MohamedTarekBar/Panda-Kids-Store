@@ -16,6 +16,7 @@ export async function makeApp(): Promise<TestContext> {
   process.env.NODE_ENV = 'test';
   process.env.MONGODB_URI = mongod.getUri('pandakids-test');
   process.env.ADMIN_PASSWORD = 'test-admin-password-123456';
+  process.env.TOKEN_SECRET = 'test-token-secret-0123456789abcdef';
   const config = loadConfig();
   mongoose.set('autoIndex', false); // indexes come from migrations only
   await mongoose.connect(config.mongodbUri);

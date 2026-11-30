@@ -23,7 +23,7 @@ It is a separate environment: it never touches the live Cloudflare site, its D1 
 Docker (API + storefront + MongoDB):
 
 ```bash
-cp backend/.env.example backend/.env      # set ADMIN_PASSWORD to 16+ random characters
+cp backend/.env.example backend/.env      # set ADMIN_PASSWORD and TOKEN_SECRET (openssl rand -hex 32)
 docker compose up --build                 # http://localhost:4000
 ```
 
