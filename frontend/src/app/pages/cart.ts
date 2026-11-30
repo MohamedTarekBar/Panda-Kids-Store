@@ -1,6 +1,6 @@
 import { repaintSelf } from '../lib/repaint';
 // Cart + checkout, ported 1:1 from the live store's src/pages/Cart.jsx.
-import { Component, Input, OnDestroy, OnInit } from '@angular/core';
+import { Component, DoCheck, Input, OnDestroy, OnInit } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
 import { GOVS, api, cart, deliveryWindow, imgW, money, normPhone, stockOf, store, toast, track } from '../lib/lm';
 import { setHead } from '../lib/data';
@@ -281,7 +281,7 @@ export class DoneComponent implements OnInit {
               <div *ngIf="coAny && cfg.xpay" class="tag" style="margin-bottom:var(--sp-8);color:var(--bur)">تحتوي السلة على منتج متاح بالدفع الإلكتروني فقط، لذلك يتوفر الدفع بالبطاقة فقط لهذا الطلب.</div>
               <div style="display:grid;gap:var(--sp-8)">
                 <label *ngIf="okCod" class="payopt" [class.on]="ck.pay === 'cod'"><input type="radio" name="ckPay" value="cod" [checked]="ck.pay === 'cod'" (change)="set({ pay: 'cod' })" /><span class="paytxt"><b>الدفع نقدًا عند الاستلام</b><span class="tag">يتم الدفع لمندوب الشحن عند وصول الطلب. لا يوجد دفع مقدم.</span></span></label>
-                <label *ngIf="cfg.xpay && okOnline" class="payopt" [class.on]="ck.pay === 'xpay'"><input type="radio" name="ckPay" value="xpay" [checked]="ck.pay === 'xpay'" (change)="set({ pay: 'xpay' })" /><span class="paytxt"><b>الدفع إلكترونيًا بالبطاقة</b><span class="tag">دفع آمن بالبطاقة (3D Secure). ستنتقلون إلى صفحة الدفع ثم تعودون إلى المتجر.</span></span></label>
+                <label *ngIf="cfg.xpay && okOnline" class="payopt" [class.on]="ck.pay === 'xpay'"><input type="radio" name="ckPay" value="xpay" [checked]="ck.pay === 'xpay'" (change)="set({ pay: 'xpay' })" /><span class="paytxt"><b>الدفع إلكترونيًا بالبطاقة</b><span class="tag">دفع آمن بالبطاقة (3D Secure). ستنتقلون إلى صفحة الدفع ثم تعودون إلى المتجر.</span><span class="tag pay-fee">عند الاسترداد يُعاد المبلغ إلى وسيلة الدفع الأصلية.</span></span></label>
                 <label *ngIf="cfg.instapay && okCod && !coAny" class="payopt" [class.on]="ck.pay === 'instapay'"><input type="radio" name="ckPay" value="instapay" [checked]="ck.pay === 'instapay'" (change)="set({ pay: 'instapay' })" /><span class="paytxt"><b>إنستاباي (InstaPay)</b><span class="tag">تحويل فوري من أي بنك. تظهر بيانات التحويل بعد تأكيد الطلب.</span></span></label>
               </div>
             </div>
@@ -309,7 +309,7 @@ export class DoneComponent implements OnInit {
   </main>
   `,
 })
-export class CartPage implements OnInit, OnDestroy {
+export class CartPage implements OnInit, OnDestroy, DoCheck {
   private _rp = repaintSelf();
   mounted = false;
   cfg: any = { fees: {}, closed: [], freeOver: 0, instapay: null, xpay: false, min: 0, max: 0, wa: '', loaded: false };
@@ -369,6 +369,28 @@ export class CartPage implements OnInit, OnDestroy {
   get okCod() { return this.prl.allowed.includes('cod') && !this.coAny; }
   get okOnline() { return this.prl.allowed.includes('card') || this.prl.allowed.includes('fawry'); }
   get sub() { return cart.subtotal(); }
+  // The saved coupon is re-checked 400ms after the cart subtotal changes (live parity).
+  private lastSub = cart.subtotal(); private subTimer: any;
+  ngDoCheck() {
+    const sub = cart.subtotal();
+    if (sub === this.lastSub) return;
+    this.lastSub = sub;
+    clearTimeout(this.subTimer);
+    if (!this.coupon || this.coupon.affiliate) return;
+    this.subTimer = setTimeout(() => this.recheckCoupon(), 400);
+  }
+  async recheckCoupon() {
+    const c = this.coupon; if (!c || c.affiliate) return;
+    try {
+      const r = await api('/api/coupon', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify({ code: c.code, device_id: store.get('lm_dev', ''), subtotal: cart.subtotal(), phone: this.ck.phone, governorate: this.ck.gov, address: this.ck.addr }) });
+      if (!this.coupon || this.coupon.code !== c.code || !r) return;
+      if (r.ok && !r.affiliate) { if (r.discount !== c.discount) { this.coupon = { code: c.code, discount: r.discount }; toast(`تم تحديث الخصم. وفّرتم ${money(r.discount)}`); } }
+      else if (r.ok === false) {
+        this.coupon = null; store.set('panda_coupon', '');
+        toast(r.reason === 'min_order' ? `يُطبَّق رمز الخصم على الطلبات التي تبلغ ${money(r.min || 0)} أو أكثر. أُلغي الخصم بعد تعديل السلة` : 'أُلغي رمز الخصم لأنه لم يعد متاحًا لهذه السلة');
+      }
+    } catch { /* ignore */ }
+  }
   get unknown() { return cart.hasUnknownPrice(); }
   get discount() { return this.coupon ? Math.min(this.coupon.discount, this.sub) : 0; }
   get fee() { let f = this.ck.gov ? (this.cfg.fees[this.ck.gov] ?? null) : null; if (this.cfg.freeOver > 0 && !this.unknown && this.sub - this.discount >= this.cfg.freeOver) f = 0; return f; }
@@ -492,7 +514,9 @@ export class CartPage implements OnInit, OnDestroy {
         const lv: any = it.variant_id != null && Array.isArray(lp.variants) ? lp.variants.find((x: any) => x.id === it.variant_id) : null;
         const np = lv && lv.price_override != null ? lv.price_override : lp.price;
         if (np != null && Number(np) > 0 && Number(it.price) !== Number(np)) { if (it.price != null) { changed = true; notes.push(`تم تحديث سعر «${lp.name || it.name}» بالسعر الحالي`); } it.price = Number(np); }
-        it.name = lp.name || it.name; it.code = (lv && lv.sku) || lp.code || it.code; it.image_url = (lv && lv.image_url) || lp.image_url || it.image_url;
+        const nn = lp.name || it.name, nc = (lv && lv.sku) || lp.code || it.code, ni = (lv && lv.image_url) || lp.image_url || it.image_url;
+        if (it.name !== nn || (it.code || '') !== (nc || '') || (it.image_url || '') !== (ni || '')) changed = true;
+        it.name = nn; it.code = nc; it.image_url = ni;
       }
       if (it.qty > av) { it.qty = av; changed = true; notes.push(`تم تعديل كمية «${it.name}» إلى ${av} وهي الكمية المتاحة`); }
       kept.push(it);
@@ -639,6 +663,6 @@ export class CartPage implements OnInit, OnDestroy {
     document.removeEventListener('visibilitychange', this.visListener);
     window.removeEventListener('pagehide', this.hideListener);
     window.removeEventListener('pagehide', this.pagehideLead);
-    clearTimeout(this.leadT);
+    clearTimeout(this.leadT); clearTimeout(this.subTimer);
   }
 }

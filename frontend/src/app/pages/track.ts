@@ -1,12 +1,13 @@
 import { repaintSelf } from '../lib/repaint';
 // Track page, ported 1:1 from the live store's src/pages/Track.jsx.
-import { Component, Input, OnChanges, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, Input, OnChanges, OnDestroy, OnInit, inject } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
-import { ActivatedRoute } from '@angular/router';
-import { MSNGR_WEB, api, fmtAt, imgW, money, normPhone, openMessenger, store } from '../lib/lm';
+import { ActivatedRoute, Router } from '@angular/router';
+import { MSNGR_WEB, api, cart, fmtAt, toast, imgW, money, normPhone, openMessenger, store } from '../lib/lm';
 import { setHead } from '../lib/data';
 import { authUser, authHeader } from '../lib/auth';
 
+const CHANGE_REASONS = ['أرغب في تغيير المنتجات', 'أرغب في تغيير بيانات التوصيل'];
 const FLOW = ['new', 'confirmed', 'shipped', 'delivered'];
 const FL: Record<string, string> = { new: 'تم استلام الطلب', confirmed: 'تم تأكيد الطلب وجارٍ تجهيزه', shipped: 'في الطريق إليكم', delivered: 'تم التسليم' };
 const ST: Record<string, string> = { new: 'جديد', confirmed: 'مؤكد', shipped: 'في الطريق', delivered: 'تم التسليم', canceled: 'ملغي', returned: 'مرتجع', returned_shipment: 'شحنة مرتجعة', returned_customer: 'مرتجع' };
@@ -89,7 +90,7 @@ export class PayBoxComponent {
     </div>
     <pk-paybox *ngIf="o.pay" [o]="o" [code]="o.code" />
     <div class="tl">
-      <div *ngIf="o.status === 'canceled'" class="step done"><span class="dot" style="background:var(--color-danger)"></span><div><div class="lbl" style="color:var(--color-danger)">تم إلغاء الطلب</div><div class="at">للاستفسار تواصلوا معنا عبر الهاتف أو البريد الإلكتروني الموضحين أسفل الصفحة</div></div></div>
+      <div *ngIf="o.status === 'canceled'" class="step done"><span class="dot" style="background:var(--color-danger)"></span><div><div class="lbl" style="color:var(--color-danger)">{{ cancelLabel || 'تم إلغاء الطلب' }}</div><div *ngIf="o.cancel && o.cancel.at" class="at">{{ fmtCancelAt(o.cancel.at) }}</div><div *ngIf="o.cancel && o.cancel.reason" class="at">السبب: {{ o.cancel.reason }}</div><div class="at">للاستفسار تواصلوا معنا عبر الهاتف أو البريد الإلكتروني الموضحين أسفل الصفحة</div></div></div>
       <div *ngIf="o.status === 'returned_shipment'" class="step done"><span class="dot" style="background:var(--color-xb3541e)"></span><div><div class="lbl" style="color:var(--color-xb3541e)">عادت الشحنة إلينا ولم يتم تسليمها</div><div class="at">لم يصلكم الطلب ولم يُحتسب عليكم أي مبلغ. تواصلوا معنا إذا رغبتم في إعادة الشحن</div></div></div>
       <div *ngIf="o.status === 'returned_customer'" class="step done"><span class="dot" style="background:var(--color-xb3541e)"></span><div><div class="lbl" style="color:var(--color-xb3541e)">تم استلام المرتجع</div><div class="at">نراجع القطع ونوافيكم بشأن الاسترداد عبر الهاتف أو البريد الإلكتروني الموضحين أسفل الصفحة</div></div></div>
       <div *ngIf="o.status === 'returned'" class="step done"><span class="dot" style="background:var(--color-xb3541e)"></span><div><div class="lbl" style="color:var(--color-xb3541e)">تم تسجيل الطلب كمرتجع</div><div class="at">للاستفسار عن المرتجع تواصلوا معنا عبر الهاتف أو البريد الإلكتروني الموضحين أسفل الصفحة</div></div></div>
@@ -120,6 +121,19 @@ export class PayBoxComponent {
         <p *ngIf="cerr" role="alert" class="si-err">{{ cerr }}</p>
         <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:14px"><button type="button" class="btn" [disabled]="cbusy" (click)="doCancel()">{{ cbusy ? 'جارٍ الإلغاء...' : 'تأكيد إلغاء الطلب' }}</button><button type="button" class="btn ghost" [disabled]="cbusy" (click)="cx = false">الاحتفاظ بالطلب</button></div>
       </ng-container>
+    </div>
+    <div *ngIf="canRebuild" class="order-cancel">
+      <h3>تعديل الطلب</h3>
+      <p class="tag">يمكنكم إعادة منتجات هذا الطلب إلى السلة بالأسعار والمتاح الحالي، وتعديلها ثم إتمام طلب جديد. هذا الطلب يبقى ملغيًا، ولا يُنقل إليه أي كوبون، ويمكنكم إدخاله مجددًا في السلة.</p>
+      <div *ngIf="rebuilt" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><span class="tag">تمت إعادة المنتجات إلى السلة.</span><a class="btn" href="/cart">فتح السلة</a></div>
+      <div *ngIf="!rebuilt && rbAsk"><p class="tag">في سلتكم منتجات حاليًا. ماذا تفضلون؟</p><div style="display:flex;gap:12px;flex-wrap:wrap"><button type="button" class="btn" [disabled]="rbBusy" (click)="rebuild(false)">إضافتها إلى السلة الحالية</button><button type="button" class="btn ghost" [disabled]="rbBusy" (click)="rebuild(true)">استبدال السلة بها</button></div></div>
+      <button *ngIf="!rebuilt && !rbAsk" type="button" class="btn" [disabled]="rbBusy" (click)="rbStart()">{{ rbBusy ? 'جارٍ التجهيز...' : 'رجّعوا المنتجات للسلة' }}</button>
+      <ul *ngIf="rbNotes.length" class="tag" style="margin-top:var(--sp-8)"><li *ngFor="let m of rbNotes">{{ m }}</li></ul>
+    </div>
+    <div *ngIf="o.pay && ['new', 'confirmed', 'shipped', 'delivered'].includes(o.status) && ps !== 'cancelled'" class="paybox warn" role="alert">
+      <b>إلغاء الطلب المدفوع بالبطاقة</b>
+      <div class="tag">عند الإلغاء أو الاسترداد يُعاد المبلغ إلى وسيلة الدفع الأصلية. للإلغاء تواصلوا معنا.</div>
+      <div *ngIf="o.status === 'new'" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:var(--sp-10)"><a class="btn" href="tel:01550506075">اتصلوا بنا 01550506075</a><a class="btn ghost" href="https://wa.me/201550506075" target="_blank" rel="noopener">تواصلوا واتساب</a></div>
     </div>
     <div *ngIf="['confirmed', 'shipped', 'delivered'].includes(o.status)" class="order-cancel"><h3>تعديل أو إلغاء الطلب</h3><p class="tag">تم تأكيد الطلب. للتعديل أو الإلغاء تواصلوا معنا وسنساعدكم.</p><div style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn" href="tel:01550506075">اتصلوا بنا 01550506075</a><a class="btn ghost" href="https://wa.me/201550506075" target="_blank" rel="noopener">تواصلوا واتساب</a></div></div>
     <a *ngIf="o.status !== 'canceled'" class="btn btn-msgr full" style="margin-top:var(--sp-12);justify-content:center" [href]="MSNGR_WEB" (click)="openMessenger($event)" target="_blank" rel="noopener">الاستفسار عن الطلب عبر الهاتف أو البريد الإلكتروني الموضحين أسفل الصفحة{{ o.code ? ' (' + o.code + ')' : '' }}</a>
@@ -154,6 +168,45 @@ export class OrderComponent implements OnChanges {
       this.cerr = ['already_shipped', 'order_changed', 'already_confirmed'].includes(c) ? 'تم تأكيد الطلب أو تغيّرت حالته. للإلغاء تواصلوا معنا على 01550506075 أو واتساب.' : ['online_payment', 'staff_review'].includes(c) ? 'هذا الطلب يحتاج إلى مراجعة فريقنا قبل الإلغاء. يرجى التواصل معنا.' : 'تعذّر إلغاء الطلب الآن. يرجى المحاولة مرة أخرى.';
       if (['already_shipped', 'order_changed', 'already_confirmed'].includes(c)) this.ngOnChanges();
     });
+  }
+  private cdr = inject(ChangeDetectorRef);
+  private router = inject(Router);
+  get cancelLabel() { const c = this.o && this.o.cancel; return c ? (c.by === 'customer' ? 'ألغيتم هذا الطلب' : 'ألغى فريق باندا كيدز هذا الطلب') : null; }
+  fmtCancelAt(t: string) { try { return new Date(String(t).replace(' ', 'T') + 'Z').toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }); } catch { return ''; } }
+  // Cancel-for-change: put the cancelled order's items back in the cart at today's catalogue prices and stock.
+  rbBusy = false; rbAsk = false; rbNotes: string[] = [];
+  get rbKey() { return 'panda_rebuilt_' + this.o.code; }
+  get rebuilt() { return !!store.get(this.rbKey, null); }
+  get canRebuild() { const o = this.o; return o.status === 'canceled' && o.cancel && o.cancel.by === 'customer' && CHANGE_REASONS.includes(o.cancel.reason) && (o.items || []).length > 0; }
+  rbStart() { if (this.rbBusy) return; if (cart.items().length) this.rbAsk = true; else this.rebuild(false); }
+  async rebuild(replace: boolean) {
+    if (this.rbBusy) return;
+    this.rbBusy = true; this.rbAsk = false; this.cdr.detectChanges();
+    let products: any[] = [];
+    try { products = (await api('/api/products')).products || []; } catch { toast('تعذّر تحميل المنتجات الحالية. يرجى المحاولة مرة أخرى'); this.rbBusy = false; this.cdr.detectChanges(); return; }
+    if (store.get(this.rbKey, null)) { this.rbBusy = false; this.cdr.detectChanges(); return; }
+    if (replace) cart.clear();
+    const notes: string[] = []; let added = 0;
+    for (const it of this.o.items || []) {
+      const p = products.find((x: any) => String(x.id) === String(it.product_id));
+      if (!p) { notes.push(`«${it.name}» لم يعد متاحًا`); continue; }
+      const vs: any[] = Array.isArray(p.variants) ? p.variants : [];
+      const v = it.variant_id != null ? vs.find((x) => String(x.id) === String(it.variant_id)) : null;
+      if (it.variant_id != null && !v) { notes.push(`«${it.name}» تغيّر لونه أو مقاسه ولم يعد متاحًا بنفس الاختيار`); continue; }
+      const stock = v ? Number(v.stock) : p.stock == null ? null : Number(p.stock);
+      if (stock !== null && !(stock > 0)) { notes.push(`«${it.name}» غير متوفر حاليًا`); continue; }
+      const want = Math.max(1, Math.floor(Number(it.qty) || 1));
+      const qty = stock !== null ? Math.min(want, stock) : want;
+      const vv = v ? { ...v, price: v.price_override != null ? v.price_override : v.price } : null;
+      const r = cart.add(p, it.size || '', qty, vv);
+      if (r.added) added += r.added; else notes.push(`«${it.name}» موجود في السلة بالكمية المتاحة`);
+      if (qty < want) notes.push(`«${it.name}»: المتاح ${qty} فقط من ${want}`);
+    }
+    store.set(this.rbKey, Date.now());
+    this.rbNotes = notes; this.rbBusy = false;
+    toast(added ? 'تمت إعادة المنتجات إلى السلة بالأسعار الحالية' : 'لم نتمكن من إضافة أي منتج إلى السلة');
+    this.cdr.detectChanges();
+    if (added) setTimeout(() => this.router.navigateByUrl('/cart'), notes.length ? 2500 : 600);
   }
   shipPos(o: any): boolean { return Number(o.shipping_fee) > 0; }
   get ps() { return this.o.pay ? this.o.pay.status : ''; }

@@ -74,3 +74,20 @@ describe('admin cancel info, reopen and stock fit', () => {
     expect((await ctx.app.inject({ method: 'PATCH', url: '/api/admin/orders', headers: owner, payload: { id: 704, status: 'confirmed', confirm_via: 'call' } })).statusCode).toBe(200);
   });
 });
+
+describe('cancel details shown to the customer', () => {
+  it('track returns who cancelled, when and why; null when not cancelled', async () => {
+    const g = async (t: string) => (await ctx.app.inject({ method: 'GET', url: '/api/track?t=' + t, headers: { 'user-agent': UA } })).json();
+    const T5 = 'E'.repeat(22);
+    await Order.create({ id: 711, code: 'P-20260101-9711', status: 'new', track_token: T5, total: 100, subtotal: 100, created_at: '2026-01-01 10:00:00', payment_method: 'cod' });
+    expect((await g(T5)).cancel).toBeNull();
+    expect((await post({ t: T5, reason: 'أرغب في تغيير المنتجات' })).statusCode).toBe(200);
+    const c = (await g(T5)).cancel;
+    expect(c.by).toBe('customer'); expect(c.reason).toBe('أرغب في تغيير المنتجات'); expect(c.at).toMatch(/^\d{4}-\d\d-\d\d /);
+  });
+  it('an order cancelled by staff is labelled staff', async () => {
+    await Order.create({ id: 710, code: 'P-20260101-9710', status: 'canceled', track_token: 'S'.repeat(22), total: 100, subtotal: 100, created_at: '2026-01-01 10:00:00', payment_method: 'cod', canceled_by: 'staff', canceled_at: '2026-01-02 09:00:00', cancel_reason: 'نفد المخزون' });
+    const j = (await ctx.app.inject({ method: 'GET', url: '/api/track?t=' + 'S'.repeat(22), headers: { 'user-agent': UA } })).json();
+    expect(j.cancel).toEqual({ by: 'staff', at: '2026-01-02 09:00:00', reason: 'نفد المخزون' });
+  });
+});

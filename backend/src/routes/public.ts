@@ -13,6 +13,7 @@ import {
   logActivity, tgNotify, settleAff,
 } from '../lib/live.js';
 
+import { canCancel, cancelInfo } from '../lib/orderview.js';
 import { OrderService, TP_KEY } from '../application/OrderService.js';
 export { TP_KEY };
 
@@ -180,7 +181,6 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
   });
 
   // Customer self-cancel: only a new, unpaid COD order with no stock deducted.
-  const canCancel = (o: any) => o.status === 'new' && (!o.payment_method || o.payment_method === 'cod') && !['paid'].includes(String(o.payment_status || '')) && !o.stock_deducted;
   const CANCEL_REASONS = ['لم أعد بحاجة إلى الطلب', 'أرغب في تغيير المنتجات', 'أرغب في تغيير بيانات التوصيل', 'مدة التوصيل غير مناسبة', 'أخرى'];
 
   // GET /api/track?t=<token> | ?code= (signed-in) - guest order tracking
@@ -218,7 +218,7 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
         if (['canceled', 'returned', 'returned_shipment', 'returned_customer'].includes(o.status)) ps = ps === 'paid' ? 'cancelled_paid' : 'cancelled';
         pay = { method: 'xpay', status: ps, fawry_ref: ps === 'pending_fawry' || ps === 'expired' ? ref : '', expires_at: ps === 'pending_fawry' ? exp : '', note };
       }
-      return json(reply, { pay, can_cancel: canCancel(o), shipping_pending: !!sp, code: o.code, status: o.status, status_label: TRACK_LABELS[o.status] || o.status, total: o.total, subtotal: o.subtotal, discount: o.discount || 0, shipping_fee: sp ? null : o.shipping_fee, created_at: o.created_at, tracking_number: o.tracking_number || '', timeline: timeline.map((x) => ({ status: x.status, label: x.label, at: x.at })), items: its });
+      return json(reply, { pay, can_cancel: canCancel(o), cancel: cancelInfo(o), shipping_pending: !!sp, code: o.code, status: o.status, status_label: TRACK_LABELS[o.status] || o.status, total: o.total, subtotal: o.subtotal, discount: o.discount || 0, shipping_fee: sp ? null : o.shipping_fee, created_at: o.created_at, tracking_number: o.tracking_number || '', timeline: timeline.map((x) => ({ status: x.status, label: x.label, at: x.at })), items: its });
     } catch (e) { (req as any).log?.error?.(e); return json(reply, { error: 'db unavailable' }, 503); }
   });
 

@@ -1,4 +1,5 @@
 // Customer auth + account API, ported 1:1 from the live store's functions/api/auth/*, otp/*, aff/*.
+import { canCancel, cancelInfo } from '../lib/orderview.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { SocialUser, OtpCode, Order, OrderItem, Review, CustRequest, AddressHistory, Affiliate, AffOrder, AffClick, Coupon, nextId, nowUtc, settingGet } from '../models.js';
 import {
@@ -208,7 +209,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
     const u = await authSoc(req, env.ADMIN_PASSWORD);
     if (!u) return json(reply, { error: 'unauthorized' }, 401);
     const rows: any[] = await Order.find({ social_user_id: u.id }).sort({ id: -1 }).limit(50).lean();
-    const orders = rows.map((o) => ({ code: o.code, phone: o.phone, status: o.status, total: o.total, created_at: o.created_at, payment_method: o.payment_method, payment_status: o.payment_status, unpaid: !!o.payment_method && o.payment_method !== 'cod' && o.payment_status !== 'paid' && o.status !== 'canceled' }));
+    const orders = rows.map((o) => ({ code: o.code, phone: o.phone, status: o.status, total: o.total, created_at: o.created_at, payment_method: o.payment_method, payment_status: o.payment_status, unpaid: !!o.payment_method && o.payment_method !== 'cod' && o.payment_status !== 'paid' && o.status !== 'canceled', can_cancel: canCancel(o), cancel: cancelInfo(o) }));
     return json(reply, { orders });
   });
 

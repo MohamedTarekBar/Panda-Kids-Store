@@ -1460,3 +1460,20 @@ html[data-theme="dark"] .acct input::placeholder,html[data-theme="dark"] .acct t
 
 .order-cancel{margin:16px 0;padding:16px;border:1px solid var(--line);border-radius:16px}.order-cancel>.linkbtn{min-height:44px;color:var(--ink);text-decoration:underline}.order-cancel h3{margin:0 0 8px}.order-cancel .field{margin-top:14px}.order-cancel select,.order-cancel textarea{width:100%;min-height:44px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 html[data-theme="dark"] .order-cancel .btn:not(.ghost){color:#171329!important}html[data-theme="dark"] .order-cancel select,html[data-theme="dark"] .order-cancel textarea{background:#17152b;border-color:#857da8;color:#fff}
+
+/* touch targets: footer links, phone/email links and the banner close button are at least 44px tall */
+.ftr a:not(.ft-wa):not(.soc),footer a:not(.ft-wa):not(.soc){display:inline-flex;align-items:center;min-height:44px;padding-block:var(--sp-4)}
+a[href^="tel:"],a[href^="mailto:"]{display:inline-flex;align-items:center;min-height:44px;padding-block:var(--sp-4)}
+.app-ban-x{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.ft-nav a,.ft-grid a:not(.ft-wa):not(.soc){display:flex;align-items:center;min-height:44px}
+.pdp-seo li>a,section.wrap ul>li>a{display:inline-flex;align-items:center;min-height:44px}
+section.wrap>p>a{display:inline-block;padding-block:var(--sp-10);margin-block:calc(var(--sp-10) * -1)}
+.sec-t a{display:inline-flex;align-items:center;min-height:44px;padding-inline:var(--sp-4)}
+
+/* notice boxes: soft brand-green tint instead of amber/yellow (light and dark) */
+.paybox.warn,.low-note{background:rgba(46,125,50,.09);border:var(--size-1) solid rgba(46,125,50,.32);color:#1f5f2a}
+.paybox.warn b,.low-note b{color:#1f5f2a}
+.acct-chip.st-new{background:rgba(46,125,50,.12);color:#1f5f2a}
+[data-theme="dark"] .paybox.warn,[data-theme="dark"] .low-note{background:rgba(120,200,130,.12);border-color:rgba(120,200,130,.35);color:#cfe8d3}
+[data-theme="dark"] .paybox.warn b,[data-theme="dark"] .low-note b{color:#e8f5e9}
+[data-theme="dark"] .acct-chip.st-new{background:rgba(120,200,130,.16);color:#cfe8d3}

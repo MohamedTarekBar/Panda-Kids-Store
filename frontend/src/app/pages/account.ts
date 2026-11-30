@@ -179,6 +179,8 @@ export class ReviewItemComponent {
       <div *ngIf="orders && orders.length" class="acct-orders">
         <div *ngFor="let o of orders" class="acct-ord">
           <a [href]="'/track?code=' + enc(o.code)"><b style="direction:ltr">{{ o.code }}</b><span class="acct-chip" [class]="'acct-chip st-' + (o.unpaid ? 'new' : o.status)">{{ o.unpaid ? 'بانتظار الدفع' : (ST[o.status] || o.status) }}</span><span>{{ money(o.total) }}</span></a>
+          <div *ngIf="o.status === 'canceled' && o.cancel" class="tag acct-ord-x" style="color:var(--color-danger)">{{ o.cancel.by === 'customer' ? 'ألغيتم هذا الطلب' : 'ألغى فريق باندا كيدز هذا الطلب' }}{{ o.cancel.at ? ' | ' + cancelAt(o.cancel.at) : '' }}{{ o.cancel.reason ? ' | السبب: ' + o.cancel.reason : '' }}</div>
+          <a *ngIf="o.can_cancel" class="linkbtn acct-ord-x" [href]="'/track?code=' + enc(o.code)">إلغاء الطلب</a>
           <div *ngFor="let x of myReviews(o.code)" class="tag acct-ord-x">{{ stars(x.rating) }} {{ x.product_name }}: {{ RV_ST[x.status] || x.status }}{{ x.staff_reply ? ' | ردنا: ' + x.staff_reply : '' }}</div>
           <ng-container *ngIf="todoReviews(o.code).length">
             <div *ngIf="formFor === 'r:' + o.code">
@@ -213,6 +215,7 @@ export class AccountPage implements OnInit {
   formFor = '';
   rv: any = { mine: [], todo: [] };
   ST = ST;
+  cancelAt(t: string) { try { return new Date(String(t).replace(' ', 'T') + 'Z').toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }); } catch { return ''; } }
   RST = RST;
   RV_ST = RV_ST;
   money = money;
