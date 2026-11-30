@@ -25,7 +25,7 @@ import { buildSpec, collectRoutes, docsHtml } from './openapi.js';
 
 /** Content-Security-Policy: same-origin by default, with the third-party scripts the storefront really uses (Google/Facebook sign-in, map tiles, TikTok pixel). */
 export const CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://connect.facebook.net https://unpkg.com https://analytics.tiktok.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://accounts.google.com; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://*.facebook.com https://analytics.tiktok.com; frame-src https://accounts.google.com https://*.facebook.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
+  "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://connect.facebook.net https://unpkg.com https://cdn.sheetjs.com https://analytics.tiktok.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://accounts.google.com; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://*.facebook.com https://analytics.tiktok.com; frame-src https://accounts.google.com https://*.facebook.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
 
 const PUBLIC_READS = /^\/api\/(products|categories|banners|search|img)(\/|$)/;
 const GOOD_BOT =
