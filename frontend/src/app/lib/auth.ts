@@ -2,7 +2,14 @@
 import { api, store } from './lm';
 
 let cfgP: Promise<any> | null = null;
-export const authCfg = () => (cfgP ||= api('/api/auth/config').catch(() => ({})));
+// Never cache a failed or empty answer: a cold API (or a dropped request) must not leave the sign-in box without its buttons.
+const fetchCfg = async (): Promise<any> => {
+  for (let i = 0; i < 3; i++) {
+    try { return await api('/api/auth/config'); } catch { await new Promise((r) => setTimeout(r, 1200 * (i + 1))); }
+  }
+  return null;
+};
+export const authCfg = (): Promise<any> => (cfgP ||= fetchCfg().then((c) => { if (!c) cfgP = null; return c || {}; }));
 export const resetAuthCfg = () => { cfgP = null; };
 export const authToken = () => store.get('panda_token', null as any);
 export const authUser = () => (authToken() ? store.get('panda_user', null as any) : null);

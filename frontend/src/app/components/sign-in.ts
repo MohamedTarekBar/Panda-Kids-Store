@@ -1,7 +1,7 @@
 import { repaintSelf } from '../lib/repaint';
 // Sign in / create account: Google, Facebook (if configured) and email one-time code.
 // Ported 1:1 from the live store's src/components/SignIn.jsx.
-import { Component, ElementRef, EventEmitter, OnInit, Output, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, inject, EventEmitter, OnInit, Output, ViewChild } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
 import { api, toast, normPhone, store } from '../lib/lm';
 import { authCfg, saveAuth, authHeader } from '../lib/auth';
@@ -77,7 +77,7 @@ export class SignInComponent implements OnInit {
     try { prof = await api('/api/auth/profile', { headers: authHeader() }); } catch {}
     const ok = (v: any) => /^01[0125]\d{8}$/.test(normPhone(v));
     if (prof && (ok(prof.recipient && prof.recipient.phone) || ok(prof.delivery && prof.delivery.phone))) { toast('تم تسجيل الدخول'); this.onDone.emit(d.user); return; }
-    this.pending = d; this.need = true;
+    this.pending = d; this.need = true; this.paint();
     const dr: any = store.get('panda_onboard_draft', null as any);
     const fresh = dr && dr.token === d.token && Date.now() - Number(dr.at) < 86400000;
     this.f = { ...this.f, name: (fresh && dr.name) || (d.user && d.user.name) || '', phone: (fresh && dr.phone) || '', ...(fresh && dr.address ? dr.address : {}) };
@@ -99,7 +99,9 @@ export class SignInComponent implements OnInit {
     this.busy = false;
   }
 
-  ngOnInit() { authCfg().then((c) => { this.cfg = c; this.setupGoogle(); }); }
+  private cdr = inject(ChangeDetectorRef);
+  private paint() { try { this.cdr.detectChanges(); } catch { /* destroyed */ } }
+  ngOnInit() { authCfg().then((c) => { this.cfg = c; this.paint(); this.setupGoogle(); }); }
 
   private setupGoogle() {
     const cfg = this.cfg;
