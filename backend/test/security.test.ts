@@ -138,3 +138,19 @@ describe('credentials and tokens', () => {
     expect(last).toBe(429);
   });
 });
+
+describe('admin UI output encoding', () => {
+  it('never interpolates customer-controlled fields into HTML without escaping', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../../frontend/public/assets/js/admin.js', import.meta.url), 'utf8');
+    const risky = /\$\{[^}`]*\b(customer_name|address|landmark|notes?|governorate|email|comment|display_name)\b[^}`]*\}/g;
+    const text = src.split('\n').filter((l) => !l.includes('const hello =')).join('\n'); // plain text for a wa.me link, URL-encoded
+    const bad = (text.match(risky) || []).filter((m) => !/escHtml|escAttr/.test(m));
+    expect(bad).toEqual([]);
+  });
+  it('escapes single quotes too', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../../frontend/public/assets/js/admin.js', import.meta.url), 'utf8');
+    expect(src).toMatch(/function escHtml\(s\) \{[^\n]*&#39;/);
+  });
+});

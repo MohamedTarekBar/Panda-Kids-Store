@@ -1064,7 +1064,7 @@ function renderProducts(keep) {
   const mr0 = document.getElementById('pMoreRow');
   if (mr0 && 'IntersectionObserver' in window) { window._pIO = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) loadMore(); }, { rootMargin: '500px' }); window._pIO.observe(mr0); }
 }
-function escHtml(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function escAttr(s) { return escHtml(s); }
 
 /* ===== Bulk add ===== */

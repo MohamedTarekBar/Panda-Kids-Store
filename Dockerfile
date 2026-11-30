@@ -22,5 +22,6 @@ RUN npm ci --omit=dev --no-audit --no-fund
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/src/seed-data.json /app/src/theme.json ./src/
 COPY --from=web /web/dist/frontend/browser ./public
+USER node
 EXPOSE 4000
 CMD ["sh", "-c", "if [ \"$SEED_ON_BOOT\" = \"true\" ]; then node dist/seed.js; fi; node dist/index.js"]

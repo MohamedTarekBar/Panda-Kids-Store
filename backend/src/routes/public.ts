@@ -520,7 +520,10 @@ export async function publicRoutes(app: FastifyInstance, env: any) {
     try {
       const r: any = await Image.findOne({ id }).lean();
       if (!r) return json(reply, { error: 'not found' }, 404);
-      reply.header('Content-Type', r.content_type || 'image/jpeg');
+      const okCt = /^image\/(jpeg|png|webp|gif)$/.test(String(r.content_type)) ? r.content_type : 'application/octet-stream';
+      reply.header('Content-Type', okCt);
+      reply.header('X-Content-Type-Options', 'nosniff');
+      reply.header('Content-Security-Policy', "default-src 'none'; sandbox");
       reply.header('Cache-Control', 'public, max-age=31536000, immutable');
       return reply.send(Buffer.from(r.data, 'base64'));
     } catch (e) { (req as any).log?.error?.(e); return json(reply, { error: 'db unavailable' }, 503); }

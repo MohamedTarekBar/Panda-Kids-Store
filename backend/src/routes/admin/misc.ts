@@ -94,8 +94,11 @@ export async function miscAdminRoutes(app: FastifyInstance, env: Env) {
     if (!data || data.length > 3 * 1024 * 1024) return json(reply, { error: 'image too large' }, 400);
     if (!/^image\/(jpeg|png|webp|gif)$/.test(ct)) return json(reply, { error: 'unsupported type' }, 400);
     if (!/^[A-Za-z0-9+/=]+$/.test(data)) return json(reply, { error: 'bad data' }, 400);
+    const head = Buffer.from(data.slice(0, 24), 'base64');
+    const sig = head[0] === 0xff && head[1] === 0xd8 ? 'image/jpeg' : head.subarray(1, 4).toString() === 'PNG' ? 'image/png' : head.subarray(0, 3).toString() === 'GIF' ? 'image/gif' : head.subarray(0, 4).toString() === 'RIFF' && head.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : '';
+    if (!sig || sig !== ct) return json(reply, { error: 'file is not a valid image' }, 400);
     const id = await nextId('images');
-    await Image.create({ id, content_type: ct, data, created_at: nowUtc() });
+    await Image.create({ id, content_type: sig, data, created_at: nowUtc() });
     return json(reply, { ok: true, url: `/api/img/${id}` }, 201);
   });
 
