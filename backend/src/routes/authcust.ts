@@ -32,7 +32,7 @@ export async function authCustRoutes(app: FastifyInstance, env: any) {
     google_client_id: env.GOOGLE_CLIENT_ID || '',
     facebook_app_id: env.FB_APP_ID && env.FB_APP_SECRET ? env.FB_APP_ID : '',
     email_login: mailConfigured(env) || demoOn(env),
-    phone_login: waConfigured(env) || mailConfigured(env),
+    phone_login: waConfigured(env),
     login_available: authEnabled(env),
     login_required: loginRequired(env),
   }, 200, { 'Cache-Control': 'public, max-age=60' }));

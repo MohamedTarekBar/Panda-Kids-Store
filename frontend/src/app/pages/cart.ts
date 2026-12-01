@@ -194,7 +194,7 @@ export class DoneComponent implements OnInit {
               <div style="font-size:var(--fs-sm);margin:var(--sp-4) 0 var(--sp-10);opacity:.95">سجّلوا الدخول لتعبئة بياناتكم تلقائيًا، واستخدام رموز الخصم، ومتابعة طلباتكم.</div>
               <div *ngIf="showSign" style="background:var(--card);color:var(--ink);border-radius:var(--r-14);padding:var(--sp-14)"><pk-sign-in (onDone)="signedIn($event)" /></div>
               <button *ngIf="!showSign" type="button" class="btn" style="background:#fff;color:var(--bur);width:100%;min-height:var(--size-48);font-weight:var(--fw-bold)" (click)="showSign = true">تسجيل الدخول / إنشاء حساب</button>
-              <div style="font-size:var(--fs-xs);margin-top:var(--sp-8);opacity:.9">تسجيل الدخول مطلوب لإتمام الطلب.</div>
+              <div style="font-size:var(--fs-xs);margin-top:var(--sp-8);opacity:.9">التسجيل اختياري — يمكنكم إتمام الطلب كضيف.</div>
             </div>
             <p *ngIf="!(!acct.need && acct.avail && !acct.user)" class="wz-sub">{{ acct.need ? 'أكملوا بيانات التوصيل لإتمام الطلب. الدفع عند الاستلام متاح.' : 'نحتاج فقط إلى بيانات التوصيل.' }}</p>
             <div *ngIf="hasPa" class="field" id="ck-sum"><label>عنوان التوصيل</label>
