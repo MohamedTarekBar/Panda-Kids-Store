@@ -1,0 +1,20 @@
+{
+  "name": "panda-kids-store",
+  "private": true,
+  "description": "Panda Kids Store: React storefront and admin console, Node/Express API",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @panda/api",
+    "build": "npm run build --workspace @panda/shared && npm run build --workspace @panda/api && npm run build --workspace @panda/web",
+    "test": "npm run test --workspace @panda/api && npm run test --workspace @panda/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "e2e": "npm run test --prefix e2e"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
