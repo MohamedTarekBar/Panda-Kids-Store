@@ -100,3 +100,24 @@ export function askChoice(title: string, text: string, choices: [string, string]
     });
   });
 }
+
+/** Tiny data hook: load a GET path, keep the last good data, expose reload. */
+export function useApi<T = any>(path: string | null) {
+  const [data, setData] = useState<T | null>(null);
+  const [err, setErr] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!path) return;
+    let live = true;
+    setLoading(true);
+    import('./api').then(({ adm }) =>
+      adm(path)
+        .then((d) => { if (live) { setData(d); setErr(''); } })
+        .catch((e: any) => { if (live) setErr(e && e.status === 401 ? 'انتهت الجلسة — سجّلوا الدخول من جديد' : 'تعذّر تحميل البيانات'); })
+        .finally(() => { if (live) setLoading(false); }),
+    );
+    return () => { live = false; };
+  }, [path, tick]);
+  return { data, err, loading, reload: () => setTick((t) => t + 1) };
+}

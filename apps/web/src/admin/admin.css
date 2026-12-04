@@ -180,3 +180,12 @@
   .adm-burger { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 34px; border-radius: 9px;
     background: var(--adm-panel-2); border: 1px solid var(--adm-line); color: var(--adm-gold); font-size: 1.05rem; cursor: pointer; }
 }
+
+/* forms and small layout helpers */
+.adm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.adm-cell { background: var(--adm-panel-2); border: 1px solid var(--adm-line); border-radius: 10px; padding: 8px 10px; }
+.adm-cell input[type='number'] { width: 100%; }
+.adm-row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.adm-warn { border-color: rgba(240,180,41,.5); background: rgba(240,180,41,.08); font-size: .86rem; }
+.adm-ok { color: #7ee2a8; }
+.adm-lbl input, .adm-lbl select { width: 100%; }

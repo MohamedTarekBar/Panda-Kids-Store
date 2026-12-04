@@ -4,27 +4,33 @@ import { useEffect, useState } from 'react';
 import { adm, admToken, clearAdm, ct, egp, login, setAdmRole, setAdmToken, ST } from './api';
 import { Toaster } from './ui';
 import Orders from './sections/Orders';
+import Inventory from './sections/Inventory';
+import Customers from './sections/Customers';
+import Coupons from './sections/Coupons';
+import Shipping from './sections/Shipping';
+import Feedback from './sections/Feedback';
+import Team from './sections/Team';
 import './admin.css';
 
 const SECTIONS: { key: string; label: string; ready?: boolean }[] = [
   { key: 'home', label: 'الرئيسية', ready: true },
   { key: 'products', label: 'المنتجات', ready: true },
   { key: 'orders', label: 'الطلبات', ready: true },
-  { key: 'inventory', label: 'المخزون' },
-  { key: 'customers', label: 'العملاء' },
-  { key: 'coupons', label: 'الكوبونات' },
-  { key: 'shipping', label: 'الشحن والمناطق' },
+  { key: 'inventory', ready: true, label: 'المخزون' },
+  { key: 'customers', ready: true, label: 'العملاء' },
+  { key: 'coupons', ready: true, label: 'الكوبونات' },
+  { key: 'shipping', ready: true, label: 'الشحن والمناطق' },
   { key: 'payments', label: 'الدفع' },
   { key: 'banners', label: 'البانرات' },
   { key: 'theme', label: 'الثيم والشعار' },
   { key: 'aff', label: 'المسوقون' },
   { key: 'expenses', label: 'المصروفات' },
-  { key: 'requests', label: 'الشكاوى والطلبات' },
-  { key: 'reviews', label: 'التقييمات' },
+  { key: 'requests', ready: true, label: 'الشكاوى والطلبات' },
+  { key: 'reviews', ready: true, label: 'التقييمات' },
   { key: 'approvals', label: 'الموافقات' },
-  { key: 'staff', label: 'الفريق' },
+  { key: 'staff', ready: true, label: 'الفريق' },
   { key: 'vendors', label: 'الموردون' },
-  { key: 'activity', label: 'سجل النشاط' },
+  { key: 'activity', ready: true, label: 'سجل النشاط' },
   { key: 'bulk', label: 'الاستيراد والتصدير' },
 ];
 
@@ -198,7 +204,18 @@ export default function AdminApp() {
           <h1>{SECTIONS.find((s) => s.key === tab)?.label || 'الرئيسية'}</h1>
           <a className="adm-old" href="/admin">اللوحة القديمة</a>
         </header>
-        {tab === 'home' ? <Home /> : tab === 'products' ? <Products /> : tab === 'orders' ? <Orders /> : ready ? null : (
+        {tab === 'home' ? <Home />
+          : tab === 'products' ? <Products />
+          : tab === 'orders' ? <Orders />
+          : tab === 'inventory' ? <Inventory />
+          : tab === 'customers' ? <Customers />
+          : tab === 'coupons' ? <Coupons />
+          : tab === 'shipping' ? <Shipping />
+          : tab === 'requests' ? <Feedback only="requests" />
+          : tab === 'reviews' ? <Feedback only="reviews" />
+          : tab === 'staff' ? <Team only="staff" />
+          : tab === 'activity' ? <Team only="activity" />
+          : ready ? null : (
           <div className="adm-card adm-muted">هذا القسم قيد النقل إلى الواجهة الجديدة. استخدموا اللوحة القديمة مؤقتًا.</div>
         )}
       </main>
