@@ -5,7 +5,7 @@ import { heldMap } from '../../lib/live.js';
 import { area, body, json, qid, writer, type Env } from './_shared.js';
 
 const TEXT_FIELDS = [
-  'name', 'category', 'subcategory', 'description', 'short_description', 'brand', 'gender', 'collection', 'material',
+  'name', 'name_en', 'category', 'subcategory', 'description', 'desc_en', 'short_description', 'brand', 'gender', 'collection', 'material',
   'fabric_type', 'gsm', 'fit_type', 'style', 'sleeve_type', 'neckline', 'length', 'pattern', 'season', 'occasion',
   'closure_type', 'stretchability', 'transparency', 'care_instructions', 'origin', 'supplier', 'seo_title',
   'seo_description', 'sku',

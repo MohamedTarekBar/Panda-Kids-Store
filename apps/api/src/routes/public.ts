@@ -17,7 +17,7 @@ import { canCancel, cancelInfo } from '../lib/orderview.js';
 import { OrderService, isTestKey } from '../application/OrderService.js';
 
 /** The public product columns, in the live SELECT order (contract: same keys, same order). */
-const PROD_COLS = ('id code sku slug name category subcategory description short_description price old_price sizes image_url images color_images cutout_image stock '
+const PROD_COLS = ('id code sku slug name name_en category subcategory description desc_en short_description price old_price sizes image_url images color_images cutout_image stock '
   + 'brand gender collection tags material fabric_type gsm fit_type style sleeve_type neckline length pattern season occasion '
   + 'closure_type stretchability transparency care_instructions origin currency weight size_guide '
   + 'is_featured is_best_seller is_new_arrival published_at updated_at seo_title seo_description').split(' ');

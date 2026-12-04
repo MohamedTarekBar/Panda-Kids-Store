@@ -27,6 +27,14 @@ describe('public API contract (unversioned /api/*, same shapes as the live site)
     for (const k of ['id', 'code', 'name', 'price', 'stock', 'image_url', 'variants', 'short_description']) expect(p).toHaveProperty(k);
   });
 
+  it('products carry the English name and description next to the Arabic ones', async () => {
+    const p = (await get('/api/products')).json().products[0];
+    expect(p).toHaveProperty('name_en');
+    expect(p).toHaveProperty('desc_en');
+    expect(typeof p.name_en).toBe('string');
+    expect(String(p.name_en).trim().length).toBeGreaterThan(0);
+  });
+
   it('GET /api/settings and /api/shipping have the live keys', async () => {
     const s = (await get('/api/settings')).json();
     for (const k of ['announcement', 'contact_phone', 'free_shipping_over']) expect(s).toHaveProperty(k);

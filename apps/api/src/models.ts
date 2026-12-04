@@ -23,9 +23,9 @@ const loose = Schema.Types.Mixed;
 
 export const Product = mongoose.model('Product', new Schema({
   id: numId,
-  code: String, sku: String, slug: String, name: { type: String, required: true },
+  code: String, sku: String, slug: String, name: { type: String, required: true }, name_en: String,
   category: String, subcategory: String,
-  description: { type: String, default: '' }, short_description: String,
+  description: { type: String, default: '' }, desc_en: String, short_description: String,
   price: { type: Number, default: null }, old_price: { type: Number, default: null },
   cost_price: { type: Number, default: null },
   sizes: { type: String, default: '[]' }, // JSON array string, as the live API returns

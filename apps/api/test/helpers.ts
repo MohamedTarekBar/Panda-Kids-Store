@@ -22,7 +22,7 @@ export async function makeApp(): Promise<TestContext> {
   await migrateUp();
   await Shipping.create({ id: 1, governorate: 'القاهرة', fee: 50, active: 1 });
   await Product.create({
-    id: 1, code: 'P-1', sku: 'P-1', slug: 'test-1', name: 'منتج اختبار', category: 'ألعاب', price: 100, stock: 10,
+    id: 1, code: 'P-1', sku: 'P-1', slug: 'test-1', name: 'منتج اختبار', name_en: 'Test product', desc_en: 'A test product', category: 'ألعاب', price: 100, stock: 10,
     active: 1, status: 'live', sizes: '[]', images: '[]', color_images: '{}', size_guide: '[]', tags: '[]',
   });
   const app = await buildApp(config);
