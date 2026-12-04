@@ -1,13 +1,15 @@
 // Admin console (React): staff sign-in and the section shell. Ported section by section from admin.js.
 // The old console stays at /admin; this one is served at /admin2 until it covers every tab.
 import { useEffect, useState } from 'react';
-import { adm, admToken, clearAdm, ct, egp, login, setAdmToken, ST } from './api';
+import { adm, admToken, clearAdm, ct, egp, login, setAdmRole, setAdmToken, ST } from './api';
+import { Toaster } from './ui';
+import Orders from './sections/Orders';
 import './admin.css';
 
 const SECTIONS: { key: string; label: string; ready?: boolean }[] = [
   { key: 'home', label: 'الرئيسية', ready: true },
   { key: 'products', label: 'المنتجات', ready: true },
-  { key: 'orders', label: 'الطلبات' },
+  { key: 'orders', label: 'الطلبات', ready: true },
   { key: 'inventory', label: 'المخزون' },
   { key: 'customers', label: 'العملاء' },
   { key: 'coupons', label: 'الكوبونات' },
@@ -41,7 +43,7 @@ function Login({ onDone }: { onDone: () => void }) {
     try {
       const r = await login(username.trim(), password, needCode ? code.trim() : undefined);
       if (r && r.totp_required && !r.token) { setNeedCode(true); setErr('أدخلوا رمز التحقق من التطبيق'); }
-      else if (r && r.token) { setAdmToken(r.token); onDone(); }
+      else if (r && r.token) { setAdmToken(r.token); setAdmRole(r.role || ''); onDone(); }
       else setErr('تعذّر تسجيل الدخول');
     } catch (e2: any) {
       const c = e2 && e2.data && e2.data.error;
@@ -168,21 +170,23 @@ function Products() {
 export default function AdminApp() {
   const [authed, setAuthed] = useState(!!admToken());
   const [tab, setTab] = useState(() => (location.hash || '').replace('#', '') || 'home');
+  const [menu, setMenu] = useState(false);
 
   useEffect(() => {
     if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
   }, [tab]);
 
-  if (!authed) return <Login onDone={() => setAuthed(true)} />;
+  if (!authed) return <><Login onDone={() => setAuthed(true)} /><Toaster /></>;
 
   const ready = SECTIONS.find((s) => s.key === tab)?.ready;
   return (
     <div className="adm">
-      <aside className="adm-side">
+      <aside className={'adm-side' + (menu ? ' open' : '')}>
         <div className="adm-brand">باندا كيدز<span>لوحة التحكم</span></div>
+        <button className="adm-burger" aria-label="القائمة" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? '✕' : '☰'}</button>
         <nav>
           {SECTIONS.map((s) => (
-            <button key={s.key} className={tab === s.key ? 'on' : ''} onClick={() => setTab(s.key)}>
+            <button key={s.key} className={tab === s.key ? 'on' : ''} onClick={() => { setTab(s.key); setMenu(false); }}>
               {s.label}{s.ready ? null : <em className="adm-soon">قريبًا</em>}
             </button>
           ))}
@@ -194,10 +198,11 @@ export default function AdminApp() {
           <h1>{SECTIONS.find((s) => s.key === tab)?.label || 'الرئيسية'}</h1>
           <a className="adm-old" href="/admin">اللوحة القديمة</a>
         </header>
-        {tab === 'home' ? <Home /> : tab === 'products' ? <Products /> : ready ? null : (
+        {tab === 'home' ? <Home /> : tab === 'products' ? <Products /> : tab === 'orders' ? <Orders /> : ready ? null : (
           <div className="adm-card adm-muted">هذا القسم قيد النقل إلى الواجهة الجديدة. استخدموا اللوحة القديمة مؤقتًا.</div>
         )}
       </main>
+      <Toaster />
     </div>
   );
 }

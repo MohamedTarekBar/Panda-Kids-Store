@@ -4,7 +4,11 @@ import { store } from '../lib/lm';
 const KEY = 'panda_admin_token';
 export const admToken = () => store.get(KEY, '') || '';
 export const setAdmToken = (t: string) => store.set(KEY, t);
-export const clearAdm = () => store.set(KEY, '');
+export const clearAdm = () => { store.set(KEY, ''); store.set('panda_admin_role', ''); };
+
+const ROLE_KEY = 'panda_admin_role';
+export const admRole = () => store.get(ROLE_KEY, '') || '';
+export const setAdmRole = (r: string) => store.set(ROLE_KEY, r || '');
 
 export async function adm(path: string, opts: RequestInit = {}): Promise<any> {
   const t = admToken();
