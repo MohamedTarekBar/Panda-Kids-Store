@@ -1,0 +1,24 @@
+{
+  "name": "frontend",
+  "root": "/home/sandbox/panda-kids-store/frontend",
+  "modules": {
+    "client": {
+      "/init-compiler.js": "0f2edd8c77ef044547e4474d225669f98908b042",
+      "/init-testbed.js": "81440c5ed6027797edebb191b7a8a95a415138bd",
+      "/chunk-RSTWSNOR.js": "c8b82150bb85df56c5d7d1a9c8461595a12b5b9e",
+      "/vitest-mock-patch.js": "c5b4f0519d7640eb0fd9e7b2df7a79de73e1aad8",
+      "/src/app/app.spec.ts": "252fd3d7cba7259d711737f1b6c3fd4d94ab8c59"
+    }
+  },
+  "externalized": {
+    "client": {
+      "/node_modules/@angular/compiler/fesm2022/compiler.mjs": "/home/sandbox/panda-kids-store/frontend/node_modules/@angular/compiler/fesm2022/compiler.mjs",
+      "/node_modules/@angular/core/fesm2022/core.mjs": "/home/sandbox/panda-kids-store/frontend/node_modules/@angular/core/fesm2022/core.mjs",
+      "/node_modules/@angular/core/fesm2022/testing.mjs": "/home/sandbox/panda-kids-store/frontend/node_modules/@angular/core/fesm2022/testing.mjs",
+      "/node_modules/@angular/platform-browser/fesm2022/testing.mjs": "/home/sandbox/panda-kids-store/frontend/node_modules/@angular/platform-browser/fesm2022/testing.mjs",
+      "/node_modules/@angular/common/fesm2022/common.mjs": "/home/sandbox/panda-kids-store/frontend/node_modules/@angular/common/fesm2022/common.mjs",
+      "/node_modules/@angular/router/fesm2022/router.mjs": "/home/sandbox/panda-kids-store/frontend/node_modules/@angular/router/fesm2022/router.mjs",
+      "/node_modules/@angular/common/fesm2022/http.mjs": "/home/sandbox/panda-kids-store/frontend/node_modules/@angular/common/fesm2022/http.mjs"
+    }
+  }
+}

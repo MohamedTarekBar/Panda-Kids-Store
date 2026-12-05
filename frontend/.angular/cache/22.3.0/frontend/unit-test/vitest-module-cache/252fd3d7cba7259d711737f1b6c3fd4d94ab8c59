@@ -1,0 +1,278 @@
+const __vite_ssr_import_0__ = await __vite_ssr_import__("/chunk-RSTWSNOR.js", {"importedNames":["__spreadProps","__spreadValues"]});
+const __vite_ssr_import_1__ = await __vite_ssr_import__("/node_modules/@angular/core/fesm2022/testing.mjs", {"importedNames":["TestBed"]});
+const __vite_ssr_import_2__ = await __vite_ssr_import__("/node_modules/@angular/router/fesm2022/router.mjs", {"importedNames":["provideRouter"]});
+const __vite_ssr_import_3__ = await __vite_ssr_import__("/node_modules/@angular/common/fesm2022/http.mjs", {"importedNames":["provideHttpClient"]});
+const __vite_ssr_import_4__ = await __vite_ssr_import__("/node_modules/@angular/core/fesm2022/core.mjs", {"importedNames":["Component","inject","signal"]});
+const __vite_ssr_import_5__ = await __vite_ssr_import__("/node_modules/@angular/router/fesm2022/router.mjs", {"importedNames":["RouterLink","RouterLinkActive","RouterOutlet"]});
+const __vite_ssr_import_6__ = await __vite_ssr_import__("/node_modules/@angular/core/fesm2022/core.mjs", {"importedNames":["Injectable","computed","signal"]});
+const __vite_ssr_import_7__ = await __vite_ssr_import__("/node_modules/@angular/core/fesm2022/core.mjs");
+const __vite_ssr_import_8__ = await __vite_ssr_import__("/node_modules/@angular/core/fesm2022/core.mjs");
+
+// src/app/app.spec.ts
+
+
+
+// src/app/app.ts
+
+
+// src/app/services/cart.ts
+
+
+var CartService = class _CartService {
+	lines = (0,__vite_ssr_import_6__.signal)(JSON.parse(localStorage.getItem("pk_cart") ?? "[]"), ...ngDevMode ? [{ debugName: "lines" }] : 
+	/* istanbul ignore next */
+	[]);
+	count = (0,__vite_ssr_import_6__.computed)(() => this.lines().reduce((s, l) => s + l.qty, 0), ...ngDevMode ? [{ debugName: "count" }] : 
+	/* istanbul ignore next */
+	[]);
+	subtotal = (0,__vite_ssr_import_6__.computed)(() => this.lines().reduce((s, l) => s + l.price * l.qty, 0), ...ngDevMode ? [{ debugName: "subtotal" }] : 
+	/* istanbul ignore next */
+	[]);
+	persist() {
+		localStorage.setItem("pk_cart", JSON.stringify(this.lines()));
+	}
+	add(line, qty = 1) {
+		this.lines.update((lines) => {
+			const existing = lines.find((l) => l.productId === line.productId);
+			if (existing) existing.qty += qty;
+			else lines.push((0,__vite_ssr_import_0__.__spreadProps)((0,__vite_ssr_import_0__.__spreadValues)({}, line), { qty }));
+			return [...lines];
+		});
+		this.persist();
+	}
+	setQty(productId, qty) {
+		this.lines.update((lines) => qty <= 0 ? lines.filter((l) => l.productId !== productId) : lines.map((l) => l.productId === productId ? (0,__vite_ssr_import_0__.__spreadProps)((0,__vite_ssr_import_0__.__spreadValues)({}, l), { qty }) : l));
+		this.persist();
+	}
+	clear() {
+		this.lines.set([]);
+		this.persist();
+	}
+	static ɵfac = function CartService_Factory(__ngFactoryType__) {
+		return new (__ngFactoryType__ || _CartService)();
+	};
+	static ɵprov = /* @__PURE__ */ __vite_ssr_import_7__.ɵɵdefineInjectable({
+		token: _CartService,
+		factory: _CartService.ɵfac,
+		providedIn: "root"
+	});
+};
+(() => {
+	(typeof ngDevMode === "undefined" || ngDevMode) && __vite_ssr_import_7__.ɵsetClassMetadata(CartService, [{
+		type: __vite_ssr_import_6__.Injectable,
+		args: [{ providedIn: "root" }]
+	}], null, null);
+})();
+// src/app/app.ts
+
+var App = class _App {
+	cart = (0,__vite_ssr_import_4__.inject)(CartService);
+	dark = (0,__vite_ssr_import_4__.signal)(localStorage.getItem("pk_theme") === "dark", ...ngDevMode ? [{ debugName: "dark" }] : 
+	/* istanbul ignore next */
+	[]);
+	constructor() {
+		this.apply();
+	}
+	toggleTheme() {
+		this.dark.update((d) => !d);
+		localStorage.setItem("pk_theme", this.dark() ? "dark" : "light");
+		this.apply();
+	}
+	apply() {
+		document.documentElement.dataset["theme"] = this.dark() ? "dark" : "light";
+	}
+	static ɵfac = function App_Factory(__ngFactoryType__) {
+		return new (__ngFactoryType__ || _App)();
+	};
+	static ɵcmp = /* @__PURE__ */ __vite_ssr_import_8__.ɵɵdefineComponent({
+		type: _App,
+		selectors: [["app-root"]],
+		decls: 29,
+		vars: 2,
+		consts: [
+			[
+				1,
+				"container",
+				"row",
+				"spread"
+			],
+			[
+				"routerLink",
+				"/",
+				1,
+				"brand"
+			],
+			[1, "row"],
+			[
+				"routerLink",
+				"/products",
+				"routerLinkActive",
+				"on"
+			],
+			[
+				"routerLink",
+				"/track",
+				"routerLinkActive",
+				"on"
+			],
+			[
+				"routerLink",
+				"/account",
+				"routerLinkActive",
+				"on"
+			],
+			[
+				"routerLink",
+				"/cart",
+				1,
+				"cart-link"
+			],
+			[
+				1,
+				"btn-ghost",
+				"theme",
+				3,
+				"click"
+			],
+			[1, "container"],
+			[1, "muted"]
+		],
+		template: function App_Template(rf, ctx) {
+			if (rf & 1) {
+				__vite_ssr_import_8__.ɵɵelementStart(0, "header")(1, "div", 0)(2, "a", 1);
+				__vite_ssr_import_8__.ɵɵtext(3, "🐼 باندا كيدز ");
+				__vite_ssr_import_8__.ɵɵelementStart(4, "span");
+				__vite_ssr_import_8__.ɵɵtext(5, "STORE");
+				__vite_ssr_import_8__.ɵɵelementEnd()();
+				__vite_ssr_import_8__.ɵɵelementStart(6, "nav", 2)(7, "a", 3);
+				__vite_ssr_import_8__.ɵɵtext(8, "المنتجات");
+				__vite_ssr_import_8__.ɵɵelementEnd();
+				__vite_ssr_import_8__.ɵɵelementStart(9, "a", 4);
+				__vite_ssr_import_8__.ɵɵtext(10, "تتبع الطلب");
+				__vite_ssr_import_8__.ɵɵelementEnd();
+				__vite_ssr_import_8__.ɵɵelementStart(11, "a", 5);
+				__vite_ssr_import_8__.ɵɵtext(12, "حسابي");
+				__vite_ssr_import_8__.ɵɵelementEnd();
+				__vite_ssr_import_8__.ɵɵelementStart(13, "a", 6);
+				__vite_ssr_import_8__.ɵɵtext(14, "🛒 ");
+				__vite_ssr_import_8__.ɵɵelementStart(15, "b");
+				__vite_ssr_import_8__.ɵɵtext(16);
+				__vite_ssr_import_8__.ɵɵelementEnd()();
+				__vite_ssr_import_8__.ɵɵelementStart(17, "button", 7);
+				__vite_ssr_import_8__.ɵɵlistener("click", function App_Template_button_click_17_listener() {
+					return ctx.toggleTheme();
+				});
+				__vite_ssr_import_8__.ɵɵtext(18);
+				__vite_ssr_import_8__.ɵɵelementEnd()()()();
+				__vite_ssr_import_8__.ɵɵelementStart(19, "main", 8);
+				__vite_ssr_import_8__.ɵɵelement(20, "router-outlet");
+				__vite_ssr_import_8__.ɵɵelementEnd();
+				__vite_ssr_import_8__.ɵɵelementStart(21, "footer")(22, "div", 8)(23, "p")(24, "b");
+				__vite_ssr_import_8__.ɵɵtext(25, "باندا كيدز ستور");
+				__vite_ssr_import_8__.ɵɵelementEnd();
+				__vite_ssr_import_8__.ɵɵtext(26, " - ألعاب ومستلزمات الأطفال");
+				__vite_ssr_import_8__.ɵɵelementEnd();
+				__vite_ssr_import_8__.ɵɵelementStart(27, "p", 9);
+				__vite_ssr_import_8__.ɵɵtext(28, "النزهة، القاهرة - 01550506075 - info@pandakids.store");
+				__vite_ssr_import_8__.ɵɵelementEnd()()();
+			};
+			if (rf & 2) {
+				__vite_ssr_import_8__.ɵɵadvance(16);
+				__vite_ssr_import_8__.ɵɵtextInterpolate(ctx.cart.count());
+				__vite_ssr_import_8__.ɵɵadvance(2);
+				__vite_ssr_import_8__.ɵɵtextInterpolate(ctx.dark() ? "☀️" : "🌙");
+			}
+		},
+		dependencies: [
+			__vite_ssr_import_5__.RouterOutlet,
+			__vite_ssr_import_5__.RouterLink,
+			__vite_ssr_import_5__.RouterLinkActive
+		],
+		styles: ["\nheader[_ngcontent-%COMP%] {\n  background: var(--%NS%card);\n  border-bottom: 2px solid var(--%NS%yellow);\n  position: sticky;\n  top: 0;\n  z-index: 10;\n}\nheader[_ngcontent-%COMP%]   .row[_ngcontent-%COMP%] {\n  padding: 10px 0;\n}\n.brand[_ngcontent-%COMP%] {\n  font-weight: 800;\n  font-size: 20px;\n  text-decoration: none;\n}\n.brand[_ngcontent-%COMP%]   span[_ngcontent-%COMP%] {\n  color: var(--%NS%yellow-dark);\n  font-size: 13px;\n}\nnav[_ngcontent-%COMP%]   a[_ngcontent-%COMP%] {\n  text-decoration: none;\n  font-weight: 700;\n  font-size: 14px;\n  padding: 6px 8px;\n  border-radius: 8px;\n}\nnav[_ngcontent-%COMP%]   a.on[_ngcontent-%COMP%] {\n  background: var(--%NS%yellow);\n  color: #2b2118;\n}\n.cart-link[_ngcontent-%COMP%]   b[_ngcontent-%COMP%] {\n  color: var(--%NS%yellow-dark);\n}\n.theme[_ngcontent-%COMP%] {\n  padding: 6px 10px;\n}\nmain[_ngcontent-%COMP%] {\n  min-height: 70vh;\n  padding-top: 18px;\n  padding-bottom: 40px;\n}\nfooter[_ngcontent-%COMP%] {\n  border-top: 1.5px solid var(--%NS%line);\n  padding: 20px 0;\n  text-align: center;\n}"]
+	});
+};
+(() => {
+	(typeof ngDevMode === "undefined" || ngDevMode) && __vite_ssr_import_8__.ɵsetClassMetadata(App, [{
+		type: __vite_ssr_import_4__.Component,
+		args: [{
+			selector: "app-root",
+			imports: [
+				__vite_ssr_import_5__.RouterOutlet,
+				__vite_ssr_import_5__.RouterLink,
+				__vite_ssr_import_5__.RouterLinkActive
+			],
+			template: `
+    <header>
+      <div class="container row spread">
+        <a routerLink="/" class="brand">\u{1F43C} \u0628\u0627\u0646\u062F\u0627 \u0643\u064A\u062F\u0632 <span>STORE</span></a>
+        <nav class="row">
+          <a routerLink="/products" routerLinkActive="on">\u0627\u0644\u0645\u0646\u062A\u062C\u0627\u062A</a>
+          <a routerLink="/track" routerLinkActive="on">\u062A\u062A\u0628\u0639 \u0627\u0644\u0637\u0644\u0628</a>
+          <a routerLink="/account" routerLinkActive="on">\u062D\u0633\u0627\u0628\u064A</a>
+          <a routerLink="/cart" class="cart-link">\u{1F6D2} <b>{{ cart.count() }}</b></a>
+          <button class="btn-ghost theme" (click)="toggleTheme()">{{ dark() ? '\u2600\uFE0F' : '\u{1F319}' }}</button>
+        </nav>
+      </div>
+    </header>
+    <main class="container">
+      <router-outlet />
+    </main>
+    <footer>
+      <div class="container">
+        <p><b>\u0628\u0627\u0646\u062F\u0627 \u0643\u064A\u062F\u0632 \u0633\u062A\u0648\u0631</b> - \u0623\u0644\u0639\u0627\u0628 \u0648\u0645\u0633\u062A\u0644\u0632\u0645\u0627\u062A \u0627\u0644\u0623\u0637\u0641\u0627\u0644</p>
+        <p class="muted">\u0627\u0644\u0646\u0632\u0647\u0629\u060C \u0627\u0644\u0642\u0627\u0647\u0631\u0629 - 01550506075 - info&#64;pandakids.store</p>
+      </div>
+    </footer>
+  `,
+			styles: ["/* angular:styles/component:css;f85eab6a67f6a0ef;/home/sandbox/panda-kids-store/frontend/src/app/app.ts */\nheader {\n  background: var(--card);\n  border-bottom: 2px solid var(--yellow);\n  position: sticky;\n  top: 0;\n  z-index: 10;\n}\nheader .row {\n  padding: 10px 0;\n}\n.brand {\n  font-weight: 800;\n  font-size: 20px;\n  text-decoration: none;\n}\n.brand span {\n  color: var(--yellow-dark);\n  font-size: 13px;\n}\nnav a {\n  text-decoration: none;\n  font-weight: 700;\n  font-size: 14px;\n  padding: 6px 8px;\n  border-radius: 8px;\n}\nnav a.on {\n  background: var(--yellow);\n  color: #2b2118;\n}\n.cart-link b {\n  color: var(--yellow-dark);\n}\n.theme {\n  padding: 6px 10px;\n}\nmain {\n  min-height: 70vh;\n  padding-top: 18px;\n  padding-bottom: 40px;\n}\nfooter {\n  border-top: 1.5px solid var(--line);\n  padding: 20px 0;\n  text-align: center;\n}\n"]
+		}]
+	}], () => [], null);
+})();
+(() => {
+	(typeof ngDevMode === "undefined" || ngDevMode) && __vite_ssr_import_8__.ɵsetClassDebugInfo(App, {
+		className: "App",
+		filePath: "src/app/app.ts",
+		lineNumber: 44
+	});
+})();
+// src/app/app.spec.ts
+describe("App", () => {
+	it("creates the app shell with the brand", async () => {
+		await __vite_ssr_import_1__.TestBed.configureTestingModule({
+			imports: [App],
+			providers: [(0,__vite_ssr_import_2__.provideRouter)([]), (0,__vite_ssr_import_3__.provideHttpClient)()]
+		}).compileComponents();
+		const fixture = __vite_ssr_import_1__.TestBed.createComponent(App);
+		fixture.detectChanges();
+		const el = fixture.nativeElement;
+		expect(el.querySelector(".brand")?.textContent).toContain("باندا كيدز");
+	});
+	it("cart service adds lines and computes totals", () => {
+		const cart = __vite_ssr_import_1__.TestBed.runInInjectionContext(() => new CartService());
+		cart.add({
+			productId: "p1",
+			name: "لعبة",
+			slug: "toy",
+			price: 100,
+			image: ""
+		}, 2);
+		cart.add({
+			productId: "p2",
+			name: "لعبة ٢",
+			slug: "toy-2",
+			price: 50,
+			image: ""
+		}, 1);
+		expect(cart.count()).toBe(3);
+		expect(cart.subtotal()).toBe(250);
+		cart.setQty("p1", 0);
+		expect(cart.count()).toBe(1);
+		cart.clear();
+		expect(cart.count()).toBe(0);
+	});
+});
+//# debugId=32c8421a-da8c-5fc5-8265-bbb2b8c108bc
+//# sourceMappingURL=spec-app-app.js.map
+
+//# vitestCache=W3siZmlsZSI6IjEiLCJpZCI6IjEiLCJpbXBvcnRzIjoiMiIsIm1hcHBpbmdzIjpmYWxzZSwiZGVwcyI6IjMiLCJkeW5hbWljRGVwcyI6IjQiLCJzdGF0aWNNb2NrcyI6bnVsbCwiaGFzQ292ZXJhZ2VEYXRhIjpmYWxzZX0sIi9ob21lL3NhbmRib3gvcGFuZGEta2lkcy1zdG9yZS9mcm9udGVuZC9zcmMvYXBwL2FwcC5zcGVjLnRzIix7InVybHMiOiI1IiwiaWRzIjoiNiJ9LFsiNyIsIjgiLCI5IiwiMTAiLCIxMSJdLFtdLFsiNyIsIjgiLCI5IiwiMTAiLCIxMSJdLHt9LCIvY2h1bmstUlNUV1NOT1IuanMiLCIvbm9kZV9tb2R1bGVzL0Bhbmd1bGFyL2NvcmUvZmVzbTIwMjIvdGVzdGluZy5tanMiLCIvbm9kZV9tb2R1bGVzL0Bhbmd1bGFyL3JvdXRlci9mZXNtMjAyMi9yb3V0ZXIubWpzIiwiL25vZGVfbW9kdWxlcy9AYW5ndWxhci9jb21tb24vZmVzbTIwMjIvaHR0cC5tanMiLCIvbm9kZV9tb2R1bGVzL0Bhbmd1bGFyL2NvcmUvZmVzbTIwMjIvY29yZS5tanMiXQ==
+//# vitestSourceMap={"version":3,"mappings":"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","names":["\\u0275fac","signal","\\u0275\\u0275elementStart","\\u0275\\u0275text","\\u0275\\u0275elementEnd","\\u0275\\u0275listener","\\u0275\\u0275element","\\u0275\\u0275advance","\\u0275\\u0275textInterpolate"],"ignoreList":[],"sources":["app.spec.ts","app.ts","services/cart.ts"],"sourcesContent":["import { TestBed } from '@angular/core/testing';\nimport { provideRouter } from '@angular/router';\nimport { provideHttpClient } from '@angular/common/http';\nimport { App } from './app';\nimport { CartService } from './services/cart';\n\ndescribe('App', () => {\n  it('creates the app shell with the brand', async () => {\n    await TestBed.configureTestingModule({\n      imports: [App],\n      providers: [provideRouter([]), provideHttpClient()],\n    }).compileComponents();\n    const fixture = TestBed.createComponent(App);\n    fixture.detectChanges();\n    const el: HTMLElement = fixture.nativeElement;\n    expect(el.querySelector('.brand')?.textContent).toContain('باندا كيدز');\n  });\n\n  it('cart service adds lines and computes totals', () => {\n    const cart = TestBed.runInInjectionContext(() => new CartService());\n    cart.add({ productId: 'p1', name: 'لعبة', slug: 'toy', price: 100, image: '' }, 2);\n    cart.add({ productId: 'p2', name: 'لعبة ٢', slug: 'toy-2', price: 50, image: '' }, 1);\n    expect(cart.count()).toBe(3);\n    expect(cart.subtotal()).toBe(250);\n    cart.setQty('p1', 0);\n    expect(cart.count()).toBe(1);\n    cart.clear();\n    expect(cart.count()).toBe(0);\n  });\n});\n","import { Component, inject, signal } from '@angular/core';\nimport { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';\nimport { CartService } from './services/cart';\n\n@Component({\n  selector: 'app-root',\n  imports: [RouterOutlet, RouterLink, RouterLinkActive],\n  template: `\n    <header>\n      <div class=\"container row spread\">\n        <a routerLink=\"/\" class=\"brand\">🐼 باندا كيدز <span>STORE</span></a>\n        <nav class=\"row\">\n          <a routerLink=\"/products\" routerLinkActive=\"on\">المنتجات</a>\n          <a routerLink=\"/track\" routerLinkActive=\"on\">تتبع الطلب</a>\n          <a routerLink=\"/account\" routerLinkActive=\"on\">حسابي</a>\n          <a routerLink=\"/cart\" class=\"cart-link\">🛒 <b>{{ cart.count() }}</b></a>\n          <button class=\"btn-ghost theme\" (click)=\"toggleTheme()\">{{ dark() ? '☀️' : '🌙' }}</button>\n        </nav>\n      </div>\n    </header>\n    <main class=\"container\">\n      <router-outlet />\n    </main>\n    <footer>\n      <div class=\"container\">\n        <p><b>باندا كيدز ستور</b> - ألعاب ومستلزمات الأطفال</p>\n        <p class=\"muted\">النزهة، القاهرة - 01550506075 - info&#64;pandakids.store</p>\n      </div>\n    </footer>\n  `,\n  styles: `\n    header { background: var(--card); border-bottom: 2px solid var(--yellow); position: sticky; top: 0; z-index: 10; }\n    header .row { padding: 10px 0; }\n    .brand { font-weight: 800; font-size: 20px; text-decoration: none; }\n    .brand span { color: var(--yellow-dark); font-size: 13px; }\n    nav a { text-decoration: none; font-weight: 700; font-size: 14px; padding: 6px 8px; border-radius: 8px; }\n    nav a.on { background: var(--yellow); color: #2b2118; }\n    .cart-link b { color: var(--yellow-dark); }\n    .theme { padding: 6px 10px; }\n    main { min-height: 70vh; padding-top: 18px; padding-bottom: 40px; }\n    footer { border-top: 1.5px solid var(--line); padding: 20px 0; text-align: center; }\n  `,\n})\nexport class App {\n  cart = inject(CartService);\n  dark = signal(localStorage.getItem('pk_theme') === 'dark');\n\n  constructor() {\n    this.apply();\n  }\n  toggleTheme() {\n    this.dark.update((d) => !d);\n    localStorage.setItem('pk_theme', this.dark() ? 'dark' : 'light');\n    this.apply();\n  }\n  private apply() {\n    document.documentElement.dataset['theme'] = this.dark() ? 'dark' : 'light';\n  }\n}\n","import { Injectable, computed, signal } from '@angular/core';\n\nexport interface CartLine {\n  productId: string;\n  name: string;\n  slug: string;\n  price: number;\n  image: string;\n  qty: number;\n}\n\n@Injectable({ providedIn: 'root' })\nexport class CartService {\n  readonly lines = signal<CartLine[]>(JSON.parse(localStorage.getItem('pk_cart') ?? '[]'));\n  readonly count = computed(() => this.lines().reduce((s, l) => s + l.qty, 0));\n  readonly subtotal = computed(() => this.lines().reduce((s, l) => s + l.price * l.qty, 0));\n\n  private persist() {\n    localStorage.setItem('pk_cart', JSON.stringify(this.lines()));\n  }\n\n  add(line: Omit<CartLine, 'qty'>, qty = 1) {\n    this.lines.update((lines) => {\n      const existing = lines.find((l) => l.productId === line.productId);\n      if (existing) existing.qty += qty;\n      else lines.push({ ...line, qty });\n      return [...lines];\n    });\n    this.persist();\n  }\n\n  setQty(productId: string, qty: number) {\n    this.lines.update((lines) =>\n      qty <= 0 ? lines.filter((l) => l.productId !== productId) : lines.map((l) => (l.productId === productId ? { ...l, qty } : l)),\n    );\n    this.persist();\n  }\n\n  clear() {\n    this.lines.set([]);\n    this.persist();\n  }\n}\n"],"file":"/src/app/app.spec.ts"}
