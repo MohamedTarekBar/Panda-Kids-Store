@@ -1,17 +1,18 @@
 // Public storefront API, ported 1:1 from the live store's functions/api/*.js (same paths, same shapes).
 import type { Router, Request, Response } from 'express';
 import {
-  Product, ProductVariant, Category, Shipping, Banner, Review, Customer, CustomerAddress,
+  Product, ProductVariant, Category, Shipping, Banner, Review, CustomerAddress,
   Order, OrderItem, OrderEvent, CouponRedemption, Coupon, CartLead, Event, Image, nextId, nowUtc,
 } from '../models.js';
 import {
-  normPhone, tooMany, clientIp, addrHash, ipFingerprint,
-  validateCoupon, couponOffered, heldMap, affByCode, buildCtx, evalRules, loadRules, authSoc, authRole, loadOverrides, loadOverrideText, themeVersion, themeToCss, themeValidate,
+  normPhone, tooMany, clientIp,
+  heldMap, buildCtx, evalRules, loadRules, authSoc, loadOverrides, loadOverrideText, themeVersion, themeToCss, themeValidate,
   logActivity, tgNotify, settleAff,
 } from '../lib/live.js';
 
 import { canCancel, cancelInfo } from '../lib/orderview.js';
 import { OrderService, isTestKey } from '../application/OrderService.js';
+import { applyCoupon, offerAvailable } from '../application/CouponService.js';
 
 /** The public product columns, in the live SELECT order (contract: same keys, same order). */
 const PROD_COLS = ('id code sku slug name name_en category subcategory description desc_en short_description price old_price sizes image_url images color_images cutout_image stock '
@@ -142,38 +143,14 @@ export async function publicRoutes(app: Router, env: any) {
   // POST /api/coupon {code, subtotal, phone?, governorate?, address?} - guest coupon preview
   app.post('/api/coupon', async (req: Request, res) => {
     if (await tooMany('coupon_ip', clientIp(req), 15, 600)) return json(res, { error: 'rate_limited' }, 429);
-    const b: any = req.body || {};
-    const code = String(b.code || '').trim().toUpperCase().slice(0, 40);
-    const subtotal = Math.max(0, Number(b.subtotal) || 0);
-    const phone = normPhone(b.phone);
-    if (!code) return json(res, { error: 'no code' }, 400);
-    try {
-      const af = await affByCode(code);
-      if (af && af.status === 'active') return json(res, { ok: true, discount: 0, affiliate: true });
-      const soc = await authSoc(req, env.TOKEN_SECRET);
-      const staff = soc ? null : await authRole(req, env.TOKEN_SECRET).catch(() => null);
-      if (!soc && !staff) return json(res, { ok: false, reason: 'login_required' });
-      const cust: any = phone ? await Customer.findOne({ phone }).lean() : null;
-      const ah = b.address ? await addrHash(b.governorate, b.address) : '';
-      const v = await validateCoupon({ code, subtotal, customerId: cust ? cust.id : null, phone: cust ? cust.phone : phone, addrHash: ah, device: String(b.device_id || '').slice(0, 60), socId: soc ? soc.id : null, ipHash: await ipFingerprint(clientIp(req)) });
-      if (!v.ok) return json(res, { ok: false, reason: v.reason, min: (v as any).min });
-      return json(res, { ok: true, discount: v.discount });
-    } catch (e) { (req as any).log?.error?.(e); return json(res, { error: 'db unavailable' }, 503); }
+    const r = await applyCoupon(req, env, req.body || {});
+    return json(res, r.body, r.status);
   });
 
   // GET /api/coupon?offer=CODE - is this code on offer for the signed-in customer?
   app.get('/api/coupon', async (req: Request, res) => {
-    const u = req.query as any;
-    const code = String(u.offer || '').trim().toUpperCase().slice(0, 40);
-    if (!code) return json(res, { offer: false });
-    try {
-      const soc = await authSoc(req, env.TOKEN_SECRET);
-      if (!soc) return json(res, { offer: false });
-      const phone = normPhone(u.phone || '');
-      const cust: any = phone ? await Customer.findOne({ phone }).lean() : null;
-      const offer = await couponOffered(code, { customerId: cust ? cust.id : null, phone, addrHash: '', device: String(u.device || '').slice(0, 60), socId: soc.id, ipHash: await ipFingerprint(clientIp(req)) });
-      return json(res, { offer });
-    } catch { return json(res, { offer: false }); }
+    const r = await offerAvailable(req, env, req.query as any);
+    return json(res, r.body, r.status);
   });
 
   // Customer self-cancel: only a new, unpaid COD order with no stock deducted.
