@@ -55,6 +55,24 @@ npm run build       # API tsc build + web production build
 npm run e2e         # Playwright, needs the API running on :4000
 ```
 
+## Engineering conventions
+
+These are the rules the project is held to; where the code does not meet them yet it is listed as debt, not hidden.
+
+- **Layers.** `routes/` only parse the request, check the role and shape the response. Business rules live in
+  `application/` (use cases such as `OrderService`) or `lib/` (one topic per file: pricing, stock, coupons, guard).
+  Persistence is the Mongoose models in `models.ts`; schema changes ship as numbered files in `migrations/`.
+- **One responsibility per file.** A route file may not grow business rules; a page may not grow data fetching that
+  belongs in a hook (`pages/cart/useCheckout.ts`).
+- **Types over `any`.** New code is typed; `@typescript-eslint/no-explicit-any` reports the remaining legacy `any`
+  as a warning so the debt stays visible and shrinks with each change.
+- **Errors.** Every handler answers with a JSON `{ error }` and a real status code; a failed database call is `503`,
+  a missing permission `401/403`, bad input `400`. Client-facing text is Arabic, log text is English.
+- **Security.** Every admin route checks the staff role first; the request body is validated before use; user text is
+  escaped before it reaches HTML or a printed slip; secrets come from the environment only.
+- **Tests.** A behaviour change comes with a test in `apps/api/test` (API) or next to the module (web). `npm test`
+  must pass before a push; `npm run lint` and `npm run typecheck` must be clean.
+
 ## Known limits
 
 - **Payments are not live-ready.** Fawry is reached through XPay and the merchant code `788` is still unconfirmed by

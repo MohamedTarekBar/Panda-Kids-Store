@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { makeApp, tearDown, UA, type TestContext } from './helpers.js';
-import { SPA_ROUTES } from '../src/lib/spa-routes.js';
 
 let ctx: TestContext;
 beforeAll(async () => {

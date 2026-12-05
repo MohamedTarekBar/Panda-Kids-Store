@@ -20,7 +20,8 @@ export default tseslint.config(
       'no-unused-vars': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' }],
       'unused-imports/no-unused-imports': 'error',
-      '@typescript-eslint/no-explicit-any': 'off',
+      // Debt is visible on purpose: the target is zero. Remove entries file by file.
+      '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-require-imports': 'off',
       'no-empty': ['error', { allowEmptyCatch: true }],
       quotes: ['error', 'single', { avoidEscape: true, allowTemplateLiterals: true }],
