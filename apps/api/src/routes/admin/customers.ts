@@ -1,12 +1,13 @@
 // Admin API: customers, their sign-in accounts, reviews, requests, blocks, delivery zones, deletions.
 import type { Router } from 'express';
 import {
-  AddressHistory, AffOrder, BlockedCustomer, CartLead, CouponRedemption, CustRequest, Customer, CustomerAddress,
+  AffOrder, BlockedCustomer, CartLead, CouponRedemption, CustRequest, Customer, CustomerAddress,
   DeliveryZone, InventoryMovement, Order, OrderEvent, OrderItem, Product, ProductVariant, Review, SocialUser,
   VendorSubOrder, nextId, nowUtc,
 } from '../../models.js';
 import { logActivity, normPhone } from '../../lib/live.js';
 import { area, body, json, owner, qid, query, type Env } from './_shared.js';
+import { customerDirectory } from '../../application/CustomerDirectoryService.js';
 
 export const REV_STATUS: Record<string, string> = { pending: 'بانتظار الاعتماد', published: 'منشور', hidden: 'مخفي' };
 export const REQ_STATUS: Record<string, string> = { open: 'جديد', review: 'قيد المراجعة', resolved: 'تم الحل', rejected: 'مرفوض' };
@@ -21,55 +22,9 @@ export async function customersAdminRoutes(app: Router, env: Env) {
   // ---- customers ----
   app.get('/api/admin/customers', async (req, res) => {
     if (!(await area(req, env, 'orders'))) return json(res, { error: 'unauthorized' }, 401);
-    const qp = query(req);
     try {
-      if (qp.social) {
-        const accounts: any[] = await SocialUser.find({}).sort({ id: -1 }).limit(200).lean();
-        const counts = await Order.aggregate([
-          { $match: { social_user_id: { $ne: null } } },
-          { $group: { _id: '$social_user_id', n: { $sum: 1 } } },
-        ]);
-        const countBy = new Map(counts.map((c) => [c._id, c.n]));
-        const hist: any[] = await AddressHistory.find({}).sort({ id: -1 }).limit(400).lean();
-        return json(res, {
-          accounts: accounts.map((a) => ({
-            ...strip(a),
-            orders_count: countBy.get(a.id) || 0,
-            address_history: hist.filter((h) => h.social_user_id === a.id).slice(0, 30).map(strip),
-          })),
-        });
-      }
-      const id = Number(qp.id);
-      if (id) {
-        const c: any = await Customer.findOne({ id }).lean();
-        if (!c) return json(res, { error: 'not found' }, 404);
-        const addresses: any[] = await CustomerAddress.find({ customer_id: id }).sort({ is_default: -1, id: -1 }).lean();
-        const orders: any[] = await Order.find({ phone: digits(c.phone) }).sort({ id: -1 }).limit(50).select('code total status created_at').lean();
-        return json(res, {
-          customer: { id: c.id, phone: c.phone, name: c.name, created_at: c.created_at, registered: !!c.password_hash },
-          addresses: addresses.map(({ _id, __v, ...a }) => ({
-            id: a.id, governorate: a.governorate, address: a.address, address_type: a.address_type, lat: a.lat, lng: a.lng,
-            delivery_window: a.delivery_window, is_default: a.is_default, use_count: a.use_count, last_used_at: a.last_used_at,
-            landmark: a.landmark, created_at: a.created_at,
-          })),
-          orders: orders.map(strip),
-        });
-      }
-      const rows: any[] = await Customer.find({}).sort({ id: -1 }).limit(200).lean();
-      const blocked: any[] = await BlockedCustomer.find({ active: 1 }).select('phone').lean();
-      const blockedSet = new Set(blocked.map((b) => digits(b.phone)));
-      const orderCounts = await Order.aggregate([{ $group: { _id: '$phone', n: { $sum: 1 } } }]);
-      const countByPhone = new Map(orderCounts.map((o) => [digits(o._id), o.n]));
-      const addrCounts = await CustomerAddress.aggregate([{ $group: { _id: '$customer_id', n: { $sum: 1 } } }]);
-      const countByCustomer = new Map(addrCounts.map((a) => [a._id, a.n]));
-      return json(res, {
-        customers: rows.map((c) => ({
-          id: c.id, phone: c.phone, name: c.name, created_at: c.created_at, registered: !!c.password_hash,
-          blocked: blockedSet.has(digits(c.phone)),
-          orders_count: countByPhone.get(digits(c.phone)) || 0,
-          addresses_count: countByCustomer.get(c.id) || 0,
-        })),
-      });
+      const r = await customerDirectory(query(req));
+      return json(res, r.body, r.status);
     } catch {
       return json(res, { error: 'db unavailable' }, 503);
     }
