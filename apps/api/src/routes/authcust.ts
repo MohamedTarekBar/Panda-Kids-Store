@@ -1,10 +1,10 @@
 // Customer auth + account API, ported 1:1 from the live store's functions/api/auth/*, otp/*, aff/*.
 import { canCancel, cancelInfo } from '../lib/orderview.js';
-import type { Router, Request, Response } from 'express';
-import { SocialUser, OtpCode, Order, OrderItem, Review, CustRequest, AddressHistory, Affiliate, AffOrder, AffClick, Coupon, nextId, nowUtc, settingGet } from '../models.js';
+import type { Router, Response } from 'express';
+import { SocialUser, OtpCode, Order, OrderItem, Review, CustRequest, AddressHistory, Affiliate, AffOrder, AffClick, Coupon, nextId, nowUtc } from '../models.js';
 import { issueProof, consumeProof, PROOF_PURPOSES, type ProofPurpose } from '../lib/phoneproof.js';
 import {
-  normPhone, tooMany, clientIp, sha, mac, safeEq, authSoc, makeSocToken, upsertUser, saveGoogleProfile,
+  normPhone, tooMany, clientIp, sha, safeEq, authSoc, makeSocToken, upsertUser, saveGoogleProfile,
   waConfigured, mailConfigured, codeHash, newCode, sendWhatsApp, sendEmail, shortName,
   affEnabled, defaultRate, MIN_PAYOUT,
 } from '../lib/live.js';

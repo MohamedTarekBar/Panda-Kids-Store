@@ -76,7 +76,7 @@ export default function Shop({ cats }: { cats: any[] }) {
   const slice = list.slice(0, shown);
   const hasRange = pmin !== '' || pmax !== '';
   const loHi = (pmin !== '' && pmax !== '' && Number(pmin) > Number(pmax));
-  const go = (url: string) => { const [path, qs] = url.split('?'); setParams(new URLSearchParams(qs || '')); };
+  const go = (url: string) => { const [, qs] = url.split('?'); setParams(new URLSearchParams(qs || '')); };
   const act: { l: string; f: () => void }[] = [];
   if (cat) act.push({ l: cat, f: () => go('/shop') });
   if (sub) act.push({ l: sub, f: () => go(shopUrl(cat)) });

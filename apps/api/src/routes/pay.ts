@@ -1,7 +1,7 @@
 // XPay online payment routes, ported 1:1 from functions/api/pay/*.
 // Inert without XPAY_SECRET_KEY / XPAY_WEBHOOK_SECRET. Never marks paid except via the signed webhook.
 import type { Router, Response } from 'express';
-import { Order, nextId } from '../models.js';
+import { Order } from '../models.js';
 import { tokOf, tooMany, clientIp, payEvent, orderStillFits, CARD_HOLD_MIN, syncStock } from '../lib/live.js';
 
 const json = (res: Response, data: unknown, status = 200) => { res.set('Cache-Control', 'no-store'); return res.status(status).send(data); };

@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { affinity, api, favs, recent, stockOf, track } from '../lib/lm';
 import { cardProduct, getProducts, setHead } from '../lib/data';
-import { loadCats } from '../App';
 import ProductCard from '../components/ProductCard';
 import { Em } from '../lib/icons';
 

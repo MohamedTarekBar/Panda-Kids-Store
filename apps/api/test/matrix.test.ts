@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import mongoose from 'mongoose';
 import { makeApp, tearDown, UA, type TestContext } from './helpers.js';
-import { Order, OrderItem, Product, SocialUser, Shipping, Setting } from '../src/models.js';
+import { Order, OrderItem, Product, SocialUser } from '../src/models.js';
 import { makeSocToken } from '../src/lib/auth.js';
-import { safeNext } from '../../frontend/src/app/lib/next.js';
+import { safeNext } from '../../web/src/lib/next.js';
 
 let ctx: TestContext; let n = 0;
 beforeAll(async () => { ctx = await makeApp(); await Product.updateOne({ id: 1 }, { $set: { stock: null } }); });

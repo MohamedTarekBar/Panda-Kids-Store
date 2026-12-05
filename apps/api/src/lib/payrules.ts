@@ -1,10 +1,4 @@
-import crypto from 'node:crypto';
-import type { Request } from 'express';
-import {
-  RateLog, Customer, Order, OrderItem, Coupon, CouponRedemption, SocialUser, Staff,
-  CustomerAddress, Product, ProductVariant, Coupon as CouponModel, nextId, nowUtc,
-  BlockedCustomer, DeliveryZone, Affiliate, AffOrder, Setting, settingGet, settingSet,
-  ActivityLog, Review,
+import { Order, Product, settingGet,
 } from '../models.js';
 import { digits } from './request.js';
 
@@ -52,7 +46,7 @@ export async function buildCtx(x: { total: number; gov: string; productIds: numb
   for (const id of (x.productIds || []).slice(0, 50)) {
     try {
       const p: any = await Product.findOne({ id: Number(id) }).lean();
-      String((p && p.tags) || '').toLowerCase().replace(/[\[\]"']/g, '').split(/[,،|;\n]+/).forEach((t) => { const tt = t.trim(); if (tt) tags.add(tt); });
+      String((p && p.tags) || '').toLowerCase().replace(/[\u005B\u005D"']/g, '').split(/[,،|;\n]+/).forEach((t) => { const tt = t.trim(); if (tt) tags.add(tt); });
     } catch { /* ignore */ }
   }
   let returning = false; const d = digits(x.phone);

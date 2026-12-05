@@ -24,6 +24,7 @@ function loadLeaflet(): Promise<void> {
   });
 }
 export function pickLocation(start: any): Promise<any> {
+  // eslint-disable-next-line no-async-promise-executor
   return new Promise(async (resolve) => {
     try { await loadLeaflet(); } catch { toast('تعذّر فتح الخريطة. يرجى التأكد من الاتصال بالإنترنت'); return resolve(null); }
     const ov = document.createElement('div');

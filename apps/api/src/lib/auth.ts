@@ -1,12 +1,7 @@
 import crypto from 'node:crypto';
 import type { Request } from 'express';
-import {
-  RateLog, Customer, Order, OrderItem, Coupon, CouponRedemption, SocialUser, Staff,
-  CustomerAddress, Product, ProductVariant, Coupon as CouponModel, nextId, nowUtc,
-  BlockedCustomer, DeliveryZone, Affiliate, AffOrder, Setting, settingGet, settingSet,
-  ActivityLog, Review,
+import { SocialUser, Staff, nextId, nowUtc,
 } from '../models.js';
-import { digits } from './request.js';
 
 const te = new TextEncoder();
 export const b64u = (buf: ArrayBuffer | Uint8Array) =>

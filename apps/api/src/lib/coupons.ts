@@ -1,10 +1,5 @@
 import crypto from 'node:crypto';
-import type { Request } from 'express';
-import {
-  RateLog, Customer, Order, OrderItem, Coupon, CouponRedemption, SocialUser, Staff,
-  CustomerAddress, Product, ProductVariant, Coupon as CouponModel, nextId, nowUtc,
-  BlockedCustomer, DeliveryZone, Affiliate, AffOrder, Setting, settingGet, settingSet,
-  ActivityLog, Review,
+import { Order, Coupon, CouponRedemption, nextId, nowUtc,
 } from '../models.js';
 import { digits } from './request.js';
 

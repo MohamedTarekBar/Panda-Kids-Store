@@ -20,12 +20,6 @@ const addFail = (kind: string, key: string) =>
     if (!d.id) await RateLog.updateOne({ _id: d._id }, { $set: { id: await nextId('rate_log') } });
   });
 
-const safeEq = (a: string, b: string) => {
-  if (a.length !== b.length) return false;
-  let d = 0;
-  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return d === 0;
-};
 
 export async function authRoutes(app: Router, env: Env) {
   // POST /api/admin/login {username, password, code?} -> {token, role, name, display_name}

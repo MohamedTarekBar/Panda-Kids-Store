@@ -65,7 +65,6 @@ const ph = (v: unknown) => raw(v ? '="' + String(v).replace(/"/g, '') + '"' : '"
 const csvBody = (head: string[], rows: any[][]) =>
   '\ufeff' + [head.map(cell).join(','), ...rows.map((r) => r.map((x) => (x && x.__raw ? x.v : cell(x))).join(','))].join('\r\n');
 const STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'returned_shipment', 'returned_customer', 'returned', 'canceled'];
-const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 const fmtFreq = (x: unknown) => x ?? '';
 
 export async function importsAdminRoutes(app: Router, env: Env) {

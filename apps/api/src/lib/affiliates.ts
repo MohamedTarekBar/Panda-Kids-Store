@@ -1,10 +1,5 @@
-import crypto from 'node:crypto';
 import type { Request } from 'express';
-import {
-  RateLog, Customer, Order, OrderItem, Coupon, CouponRedemption, SocialUser, Staff,
-  CustomerAddress, Product, ProductVariant, Coupon as CouponModel, nextId, nowUtc,
-  BlockedCustomer, DeliveryZone, Affiliate, AffOrder, Setting, settingGet, settingSet,
-  ActivityLog, Review,
+import { nextId, nowUtc, Affiliate, AffOrder, settingGet,
 } from '../models.js';
 import { digits } from './request.js';
 
@@ -29,7 +24,7 @@ export async function affByCode(code: unknown): Promise<any | null> {
   try { if (!(await affEnabled())) return null; return await Affiliate.findOne({ code: c }).lean(); } catch { return null; }
 }
 export function cookieRef(request: Request): string {
-  const m = /(?:^|;\s*)aff_ref=([A-Za-z0-9\-]{3,40})/.exec((request.headers.cookie as string) || '');
+  const m = /(?:^|;\s*)aff_ref=([A-Za-z0-9-]{3,40})/.exec((request.headers.cookie as string) || '');
   return m ? m[1].toUpperCase() : '';
 }
 export async function recordAffOrder(x: { orderId: number; code: string; phone: string; base: number }): Promise<null> {

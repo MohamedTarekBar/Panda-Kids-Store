@@ -1,7 +1,7 @@
 // Complaints and delete-account requests, plus the product reviews waiting for approval.
 import { useState } from 'react';
 import { adm, admJson, ct } from '../api';
-import { askOk, askPrompt, toast, useApi } from '../ui';
+import { askOk, toast, useApi } from '../ui';
 
 const REQ: Record<string, string> = { open: 'مفتوح', review: 'قيد المراجعة', done: 'تم', rejected: 'مرفوض' };
 const REV: Record<string, string> = { pending: 'بانتظار الاعتماد', approved: 'معتمد', rejected: 'مرفوض' };

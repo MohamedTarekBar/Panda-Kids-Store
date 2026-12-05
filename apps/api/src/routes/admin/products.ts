@@ -2,7 +2,7 @@
 import type { Router } from 'express';
 import { Product, ProductVariant, Setting, Staff, nextId, nowUtc } from '../../models.js';
 import { heldMap } from '../../lib/live.js';
-import { area, body, json, qid, writer, type Env } from './_shared.js';
+import { area, body, json, qid, type Env } from './_shared.js';
 
 const TEXT_FIELDS = [
   'name', 'name_en', 'category', 'subcategory', 'description', 'desc_en', 'short_description', 'brand', 'gender', 'collection', 'material',

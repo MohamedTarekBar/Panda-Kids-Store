@@ -89,7 +89,7 @@ describe('transport headers', () => {
       expect(res.headers['x-content-type-options']).toBe('nosniff');
       expect(res.headers['x-frame-options']).toBeTruthy();
       expect(res.headers['referrer-policy']).toBeTruthy();
-      expect(String(res.headers['content-security-policy'] || '')).toContain("frame-ancestors");
+      expect(String(res.headers['content-security-policy'] || '')).toContain('frame-ancestors');
     }
   });
   it('refuses cross-origin writes', async () => {
@@ -139,19 +139,13 @@ describe('credentials and tokens', () => {
   });
 });
 
-describe('admin UI output encoding', () => {
-  it('never interpolates customer-controlled fields into HTML without escaping', async () => {
+describe('admin console output encoding', () => {
+  it('escapes customer fields before they go into the printed order slip', async () => {
     const { readFileSync } = await import('node:fs');
-    const src = readFileSync(new URL('../../../frontend/public/assets/js/admin.js', import.meta.url), 'utf8');
-    const risky = /\$\{[^}`]*\b(customer_name|address|landmark|notes?|governorate|email|comment|display_name)\b[^}`]*\}/g;
-    const text = src.split('\n').filter((l) => !l.includes('const hello =')).join('\n'); // plain text for a wa.me link, URL-encoded
-    const bad = (text.match(risky) || []).filter((m) => !/escHtml|escAttr/.test(m));
-    expect(bad).toEqual([]);
-  });
-  it('escapes single quotes too', async () => {
-    const { readFileSync } = await import('node:fs');
-    const src = readFileSync(new URL('../../../frontend/public/assets/js/admin.js', import.meta.url), 'utf8');
-    expect(src).toMatch(/function escHtml\(s\) \{[^\n]*&#39;/);
+    const src = readFileSync(new URL('../../../apps/web/src/admin/sections/Orders.tsx', import.meta.url), 'utf8');
+    const slip = src.slice(src.indexOf('function printSlip'), src.indexOf('function OrderCard'));
+    for (const f of ['o.customer_name', 'o.address', 'o.phone', 'o.governorate']) expect(slip).toContain('esc(' + f + ')');
+    expect(slip).not.toMatch(/\$\{o\.(customer_name|address|governorate)\}/);
   });
 });
 

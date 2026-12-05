@@ -114,7 +114,7 @@ export function useCheckout() {
     const next = { ...ckRef.current, ...o };
     ckRef.current = next;
     setCk(next);
-    try { const { pay, step, remember, ...d } = next; sessionStorage.setItem('panda_ck_draft', JSON.stringify(d)); } catch { /* ignore */ }
+    try { const { pay: _pay, step: _step, remember: _remember, ...d } = next; sessionStorage.setItem('panda_ck_draft', JSON.stringify(d)); } catch { /* ignore */ }
     if (o.step === 2 && wasStep !== 2) { void loadRules(); void loadSaved(); }
     if (o.phone !== undefined && acctRef.current.user) void checkWelcome();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -538,7 +538,7 @@ export function useCheckout() {
     clearTimeout(subTimer.current);
     if (!coupon || coupon.affiliate) return;
     subTimer.current = setTimeout(() => void recheckCoupon(), 400);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [sub, coupon]);
 
   return {

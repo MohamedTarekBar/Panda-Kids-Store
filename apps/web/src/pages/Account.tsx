@@ -172,7 +172,7 @@ export default function Account({ user }: { user: any }) {
       if (r.user && r.user.picture) setPic(r.user.picture);
       setHome(r.delivery || null); setWork(r.work || null); setRec(r.recipient || null);
     }).catch(() => { /* guest */ });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
 
   const put = async (body: any, msg: string): Promise<boolean> => {

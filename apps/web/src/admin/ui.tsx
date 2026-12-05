@@ -88,7 +88,7 @@ export function askChoice(title: string, text: string, choices: [string, string]
     const { ov, box } = overlay();
     const done = (v: string) => { ov.remove(); res(v); };
     box.innerHTML = `<p class="adm-modal-t"></p><p class="adm-modal-s"></p><div class="adm-modal-b col">${choices
-      .map(([v, label], i) => `<button class="adm-btn${i === choices.length - 1 ? ' ghost' : ''}" data-v="${v}"></button>`)
+      .map(([v], i) => `<button class="adm-btn${i === choices.length - 1 ? ' ghost' : ''}" data-v="${v}"></button>`)
       .join('')}</div>`;
     (box.querySelector('.adm-modal-t') as HTMLElement).textContent = title;
     (box.querySelector('.adm-modal-s') as HTMLElement).textContent = text;

@@ -1,15 +1,12 @@
 // Public storefront API, ported 1:1 from the live store's functions/api/*.js (same paths, same shapes).
-import { loginRequired } from './authcust.js';
 import type { Router, Request, Response } from 'express';
 import {
   Product, ProductVariant, Category, Shipping, Banner, Review, Customer, CustomerAddress,
-  Order, OrderItem, OrderEvent, CouponRedemption, Coupon, CartLead, Event, Image, nextId, nowUtc, settingGet, settingSet,
+  Order, OrderItem, OrderEvent, CouponRedemption, Coupon, CartLead, Event, Image, nextId, nowUtc,
 } from '../models.js';
 import {
-  normPhone, digits, tooMany, clientIp, retryAfter, addrHash, ipFingerprint,
-  validateCoupon, couponOffered, recordRedemption, tokOf, heldQty, heldMap, sweepHolds,
-  checkGuard, saveAddress, affByCode, cookieRef, recordAffOrder, buildCtx, evalRules, loadRules,
-  onlineTypes, pinMismatch, authSoc, authRole, loadOverrides, loadOverrideText, themeVersion, themeToCss, themeValidate,
+  normPhone, tooMany, clientIp, addrHash, ipFingerprint,
+  validateCoupon, couponOffered, heldMap, affByCode, buildCtx, evalRules, loadRules, authSoc, authRole, loadOverrides, loadOverrideText, themeVersion, themeToCss, themeValidate,
   logActivity, tgNotify, settleAff,
 } from '../lib/live.js';
 
@@ -111,7 +108,7 @@ export async function publicRoutes(app: Router, env: any) {
   app.get('/api/banners', async (_req, res) => {
     try {
       const rows: any[] = await Banner.find({ active: 1 }).sort({ sort: 1, id: 1 }).lean();
-      const banners = rows.map(({ _id, __v, active, ...r }) => r);
+      const banners = rows.map(({ _id, __v, active: _active, ...r }) => r);
       return json(res, { banners });
     } catch { return json(res, { banners: [] }); }
   });

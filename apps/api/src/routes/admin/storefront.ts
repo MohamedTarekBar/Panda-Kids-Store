@@ -2,7 +2,7 @@
 import type { Router } from 'express';
 import { Banner, Category, Product, Setting, Shipping, nextId } from '../../models.js';
 import { loadOverrides, themeValidate, themeVersion } from '../../lib/live.js';
-import { area, body, clip, json, owner, qid, query, writer, type Env } from './_shared.js';
+import { area, body, clip, json, owner, qid, writer, type Env } from './_shared.js';
 
 const SETTING_KEYS = new Set([
   'stock_v2', 'announcement', 'announcement_link', 'free_shipping_over', 'telegram_bot_token', 'telegram_chat_id',
@@ -31,14 +31,14 @@ export function sanitizeSvg(src: unknown): string | null {
     .replace(/<!DOCTYPE[\s\S]*?>/gi, '')
     .replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '');
   t = t.replace(/<(script|style|foreignObject|title|desc|metadata|defs|image|use|a|animate|set|text|filter|mask|clipPath|linearGradient|radialGradient|pattern|symbol|marker)\b[\s\S]*?(<\/\1\s*>|\/>)/gi, '');
-  const re = /<(\/?)([a-zA-Z][\w:-]*)((?:\s+[^\s=\/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>/g;
+  const re = /<(\/?)([a-zA-Z][\w:-]*)((?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>/g;
   let out = '';
   let depth = 0;
   let rootSeen = false;
   let vb = '';
   let m: RegExpExecArray | null;
   let n = 0;
-  const attrRe = /([^\s=\/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
+  const attrRe = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
   while ((m = re.exec(t))) {
     if (++n > 400) return null;
     const close = m[1] === '/';
@@ -118,6 +118,7 @@ export function cleanIcon(v: unknown): { ok: boolean; value?: string | null; svg
   if (s.length > 24) return { ok: false };
   const segs = [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(s)];
   if (segs.length !== 1) return { ok: false };
+  // eslint-disable-next-line no-misleading-character-class
   if (!/^(?:\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*(?:\u200D\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*)*)$/u.test(s)) return { ok: false };
   return { ok: true, value: s };
 }

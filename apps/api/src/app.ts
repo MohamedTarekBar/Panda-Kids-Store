@@ -341,7 +341,7 @@ export async function buildApp(config: AppConfig): Promise<PandaApp> {
 
   app.use((req: Request, res: Response) => plain404(res));
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   
   app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
     const status = err?.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
     if (status >= 500) {
