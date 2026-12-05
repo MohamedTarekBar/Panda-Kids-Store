@@ -15,6 +15,10 @@ const envBoolean = (fallback: boolean) =>
 
 const DEV_ADMIN_PASSWORD = 'dev-admin-password';
 
+/** Outside production the storefront is the Vite dev server, so the API trusts it. */
+const DEV_STORE_URL = 'http://localhost:5173';
+const DEV_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -134,9 +138,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     logLevel: e.LOG_LEVEL,
     migrateOnBoot: e.MIGRATE_ON_BOOT,
     frontendDist: e.FRONTEND_DIST,
-    storeUrl: e.STORE_URL.replace(/\/+$/, ''),
+    storeUrl: (e.NODE_ENV === 'production' ? e.STORE_URL : DEV_STORE_URL).replace(/\/+$/, ''),
     trustProxyHops: e.TRUST_PROXY_HOPS,
-    corsOrigins: e.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
+    corsOrigins: [
+      ...new Set([
+        ...e.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
+        ...(e.NODE_ENV === 'production' ? [] : DEV_ORIGINS),
+      ]),
+    ],
     liveEnv,
   };
 }
