@@ -4,3 +4,6 @@ dist/
 *.log
 .DS_Store
 /tmp
+
+# Angular build cache from the earlier app (kept out of the repo)
+.angular/
