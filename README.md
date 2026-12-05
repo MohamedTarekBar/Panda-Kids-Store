@@ -28,21 +28,32 @@ scripts/           one-off migration helpers
 docs/              API contract, security notes, test matrix
 ```
 
-## Run it
-
-Needs Node 22 and a MongoDB reachable from `MONGODB_URI`.
+## Run it (3 steps)
 
 ```bash
-npm ci
-cp apps/api/.env.example apps/api/.env     # set ADMIN_PASSWORD and TOKEN_SECRET
-npm run dev --workspace @panda/api         # API on :4000, applies migrations at boot
-npm run dev --workspace @panda/web         # storefront + /admin2 on :5173 (proxies /api to :4000)
+# 1. install MongoDB Community 7 and start it (default port 27017)
+#    macOS:  brew tap mongodb/brew && brew install mongodb-community && brew services start mongodb-community
+#    Windows/Linux: install the MSI/tarball and start the service (mongod)
+
+# 2. install the project
+npm install
+
+# 3. start API and web together
+npm run dev
 ```
 
-Seed the demo catalogue (idempotent, rewrites settings — do not run it against a real store):
+Open http://localhost:5173 for the store and http://localhost:5173/admin2 for the console
+(staff login `admin` / `dev-admin-password` on a fresh database).
+
+That is all the setup there is. The first run creates the database `panda` on
+`mongodb://127.0.0.1:27017`, applies the migrations and loads the demo catalogue by itself, so the
+store has products, categories and shipping fees immediately. No `.env` file is needed: every
+setting has a working default, and `apps/api/.env.example` lists them for when you want to change one.
 
 ```bash
-npm run seed --workspace @panda/api
+npm run seed                  # reload the demo catalogue (idempotent, rewrites settings)
+npm run seed -- --reset       # empty the store collections first
+npm run build && npm start    # production build: API serves the built web app on :4000
 ```
 
 ## Checks

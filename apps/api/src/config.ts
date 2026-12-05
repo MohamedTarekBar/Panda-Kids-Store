@@ -19,7 +19,7 @@ const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-    MONGODB_URI: z.string().min(1).default('mongodb://127.0.0.1:27017/pandakids'),
+    MONGODB_URI: z.string().min(1).default('mongodb://127.0.0.1:27017/panda'),
     /** Optional split form (hosted setups): builds a mongodb+srv URI so the password can live in its own secret. */
     MONGODB_HOST: z.string().default(''),
     MONGODB_USER: z.string().default(''),

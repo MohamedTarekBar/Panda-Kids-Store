@@ -1,3 +1,7 @@
+import { loadDotEnv } from './lib/env.js';
+
+loadDotEnv();
+
 import mongoose from 'mongoose';
 import fs from 'node:fs';
 
@@ -44,10 +48,16 @@ const WIPE = [
   'expense_categories', 'sales_forecasts', 'monthly_closes', 'order_cost_snapshots',
 ];
 
-async function main() {
+/**
+ * Load the catalogue. Called by the CLI below and by the server on a first run against an
+ * empty database, so it connects only when nothing is connected yet and leaves the
+ * connection open unless it owns it.
+ */
+export async function seedDatabase(opts: { reset?: boolean } = {}) {
   const config = loadConfig();
-  const reset = process.argv.includes('--reset');
-  await mongoose.connect(config.mongodbUri);
+  const reset = opts.reset ?? process.argv.includes('--reset');
+  const owns = mongoose.connection.readyState !== 1;
+  if (owns) await mongoose.connect(config.mongodbUri);
   try {
     await migrateUp((m) => console.log(m));
     const data = readSeedData();
@@ -140,11 +150,14 @@ async function main() {
         `${Object.keys(data.settings).length} setting(s), ${data.images.length} image(s), owner "${username}"`,
     );
   } finally {
-    await mongoose.disconnect();
+    if (owns) await mongoose.disconnect();
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+// Only run when this file is the entry point (`npm run seed`), never when the server imports it.
+if (process.argv[1] && /seed\.(ts|js)$/.test(process.argv[1])) {
+  seedDatabase().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
