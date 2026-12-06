@@ -3,7 +3,7 @@
 import type { Router } from 'express';
 import { ReturnRequest } from '../../supplierModels.js';
 import { Order } from '../../models.js';
-import { area, body, json, owner, query, type Env } from './_shared.js';
+import { area, auth, body, json, owner, query, type Env } from './_shared.js';
 import { ReturnService } from '../../application/ReturnService.js';
 import { isReturnState, type ReturnState } from '../../domain/returnLifecycle.js';
 
@@ -66,6 +66,9 @@ export async function returnsAdminRoutes(app: Router, env: Env) {
   });
 
   app.post('/api/admin/returns/move', async (req, res) => {
+    // Authorisation comes before anything else, so an anonymous caller learns nothing.
+    const who = await auth(req, env);
+    if (!who) return json(res, { error: 'unauthorized' }, 401);
     const b = await body(req);
     if (!b) return json(res, { error: 'bad json' }, 400);
     const id = Number(b.id) || 0;
