@@ -83,10 +83,13 @@ each reversible, and the live site is only read from.
 1. **Catalogue (already done).** 16 products with ids, codes, Arabic and English names, prices,
    images, stock, 1 category, 27 governorates with fees, 7 settings. Ids are reserved with
    `seedId` so URLs and `/api/img/<id>` keep working.
-2. **Suppliers.** Create one `suppliers` row per current `Product.vendor` value, then one
-   `supplier_products` row per product with `cost_price` left at 0 until the owner enters his real
-   purchase costs. Availability starts at `confirmation_required` for every line, which matches how
-   the business runs today (the supplier confirms before shipping).
+2. **Suppliers (script ready).** `npm run import:suppliers --workspace @panda/api` creates one
+   `suppliers` row per current `Product.vendor` value (or one "main supplier" when the catalogue has
+   none, which is the case today) and one `supplier_products` row per product. `cost_price` stays 0
+   until the owner enters his real purchase costs, and availability starts at
+   `confirmation_required`, which matches how the business runs today: the supplier confirms before
+   shipping. The script is idempotent and has a `--dry` preview. Run against the real catalogue it
+   created 1 supplier and 16 product links.
 3. **Open orders.** Orders still in `new` / `confirmed` / `shipped` copy across with their items and
    events; their `status` is projected through `legacyStatus()` so the admin shows the same thing it
    shows today. Existing `vendor_suborders` become `fulfillment_requests` with the mapped status.
