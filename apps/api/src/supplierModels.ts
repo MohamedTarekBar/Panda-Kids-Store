@@ -119,3 +119,35 @@ export const SupplierInvoice = mongoose.model('SupplierInvoice', new Schema({
   created_at: String,
   paid_at: String,
 }, { collection: 'supplier_invoices', strict: false }));
+
+/**
+ * One return case: a parcel coming back, its reason, who carries the cost, and
+ * what was refunded. Kept apart from the order so the order's own history stays
+ * truthful and the supplier has a clear place to be held liable.
+ */
+export const ReturnRequest = mongoose.model('ReturnRequest', new Schema({
+  id: numId,
+  order_id: { type: Number, index: true },
+  supplier_id: { type: Number, default: null, index: true },
+  fulfillment_request_id: { type: Number, default: null },
+  state: { type: String, default: 'requested' },
+  reason: String,
+  condition: String,
+  amount: { type: Number, default: 0 },
+  refunded_amount: { type: Number, default: 0 },
+  /** supplier | store | customer | courier */
+  liable: { type: String, default: null },
+  lines: { type: [Schema.Types.Mixed], default: [] },
+  note: String,
+  requested_by: String,
+  requested_at: String,
+  authorized_at: String,
+  received_at: String,
+  inspected_at: String,
+  refunded_at: String,
+  replaced_at: String,
+  rejected_at: String,
+  closed_at: String,
+  created_at: String,
+  updated_at: String,
+}, { collection: 'return_requests', strict: false }));
