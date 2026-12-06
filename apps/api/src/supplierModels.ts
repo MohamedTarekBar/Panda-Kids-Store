@@ -21,6 +21,8 @@ export const PAYMENT_TERMS = ['per_delivered_order', 'daily', 'weekly', 'monthly
 export const Supplier = mongoose.model('Supplier', new Schema({
   id: numId,
   name: { type: String, required: true },
+  /** Staff username that signs in to the supplier portal for this supplier. */
+  staff_user: { type: String, index: true },
   contact_name: String,
   phone: String,
   whatsapp: String,

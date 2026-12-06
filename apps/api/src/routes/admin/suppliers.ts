@@ -77,6 +77,7 @@ export async function suppliersAdminRoutes(app: Router, env: Env) {
     await Supplier.create({
       id,
       name,
+      staff_user: clip(b.staff_user, 60),
       contact_name: clip(b.contact_name),
       phone: clip(b.phone, 20),
       whatsapp: clip(b.whatsapp, 20),
@@ -109,7 +110,7 @@ export async function suppliersAdminRoutes(app: Router, env: Env) {
       if (name.length < 2) return json(res, { error: 'name required' }, 400);
       sets.name = name;
     }
-    for (const key of ['contact_name', 'phone', 'whatsapp', 'email', 'governorate', 'fulfillment_method', 'payment_terms', 'return_policy', 'notes'] as const) {
+    for (const key of ['staff_user', 'contact_name', 'phone', 'whatsapp', 'email', 'governorate', 'fulfillment_method', 'payment_terms', 'return_policy', 'notes'] as const) {
       if (b[key] !== undefined) sets[key] = clip(b[key], key === 'notes' ? 1000 : 300);
     }
     if (b.address !== undefined) sets.address = clip(b.address, 300);

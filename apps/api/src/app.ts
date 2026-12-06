@@ -20,6 +20,7 @@ import { authCustRoutes } from './routes/authcust.js';
 import { payRoutes } from './routes/pay.js';
 import { adminRoutes } from './routes/admin/index.js';
 import { vendorRoutes } from './routes/vendor.js';
+import { supplierRoutes } from './routes/supplier.js';
 import { buildSpec, collectRoutes, docsHtml, type RouteInfo } from './openapi.js';
 
 /** Content-Security-Policy: same-origin by default, with the third-party scripts the storefront really uses (Google/Facebook sign-in, map tiles, TikTok pixel). */
@@ -296,6 +297,7 @@ export async function buildApp(config: AppConfig): Promise<PandaApp> {
   await payRoutes(api, config.liveEnv);
   await adminRoutes(api, config.liveEnv);
   await vendorRoutes(api, config.liveEnv);
+  await supplierRoutes(api, config.liveEnv);
   app.use(api);
 
   const routes = collectRoutes(registry);
