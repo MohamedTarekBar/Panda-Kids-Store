@@ -7,8 +7,12 @@ import {
 import { orderStillFits, settleAff, stockV2, syncStock, sweepHolds, tgNotify } from '../../lib/live.js';
 import { area, body, json, query, type Env } from './_shared.js';
 import { ORDER_STATUSES, listOrderQueue } from '../../application/OrderQueueService.js';
+import { OrderLifecycleService } from '../../application/OrderLifecycleService.js';
+import { isOrderState, type OrderState } from '../../domain/orderLifecycle.js';
 
 export { ORDER_STATUSES };
+
+const lifecycle = new OrderLifecycleService();
 
 const RET_WINDOW_DAYS = 14;
 const FINAL_ST = ['delivered', 'canceled', 'returned', 'returned_shipment', 'returned_customer'];
@@ -334,5 +338,21 @@ export async function ordersAdminRoutes(app: Router, env: Env) {
     } catch {
       return json(res, { error: 'db unavailable' }, 503);
     }
+  });
+
+  // POST /api/admin/orders/transition - the checked way to move an order by hand.
+  app.post('/api/admin/orders/transition', async (req, res) => {
+    const staff = await area(req, env, 'orders');
+    if (!staff) return json(res, { error: 'unauthorized' }, 401);
+    const b = await body(req);
+    if (!b) return json(res, { error: 'bad json' }, 400);
+    const id = Number(b.id) || 0;
+    const to = String(b.state || '');
+    if (!id || !isOrderState(to)) return json(res, { error: 'id and state required' }, 400);
+    const r = await lifecycle.transition(id, to as OrderState, String(staff.user || 'staff'), {
+      reason: b.reason ? String(b.reason).slice(0, 200) : undefined,
+      isOwner: staff.role === 'owner',
+    });
+    return json(res, r.body, r.status);
   });
 }

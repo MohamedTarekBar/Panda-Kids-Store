@@ -97,6 +97,21 @@ const TERMINAL: readonly OrderState[] = ['completed', 'refunded', 'customer_canc
 /** The states in which the customer has confirmed the order. */
 const CONFIRMED_FOR_ASSIGNMENT: readonly OrderState[] = ['confirmed', 'assignment_pending'];
 
+/** The rich state behind a legacy status, for orders written before the machine existed. */
+const STATE_OF_LEGACY: Record<LegacyOrderStatus, OrderState> = {
+  new: 'new',
+  confirmed: 'confirmed',
+  shipped: 'shipped',
+  delivered: 'delivered',
+  returned: 'returned',
+  returned_shipment: 'returned',
+  returned_customer: 'returned',
+  canceled: 'customer_cancelled',
+};
+
+export const stateOfLegacy = (status: unknown): OrderState =>
+  STATE_OF_LEGACY[String(status) as LegacyOrderStatus] ?? 'new';
+
 export const isOrderState = (value: unknown): value is OrderState =>
   typeof value === 'string' && (ORDER_STATES as readonly string[]).includes(value);
 
