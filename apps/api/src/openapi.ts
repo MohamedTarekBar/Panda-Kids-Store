@@ -10,6 +10,11 @@ const SUMMARY: Record<string, string> = {
   '/api/settings': 'Public store settings',
   '/api/shipping': 'Shipping fees by governorate',
   '/api/game': 'Hero game draw (server side, rate limited)',
+  '/api/supplier/orders': 'Supplier portal: my fulfillment requests, and the moves I may make',
+  '/api/supplier/statement': 'Supplier portal: what I am owed and what has been paid',
+  '/api/admin/suppliers': 'Admin: suppliers and their product links',
+  '/api/admin/assign': 'Admin: which supplier takes which line of a confirmed order',
+  '/api/admin/returns': 'Admin: return cases',
 };
 
 export function collectRoutes(routes: RouteInfo[]): RouteInfo[] {
@@ -19,6 +24,7 @@ export function collectRoutes(routes: RouteInfo[]): RouteInfo[] {
 function tagOf(url: string): string {
   if (url.startsWith('/api/admin')) return 'admin (staff token)';
   if (url.startsWith('/api/vendor')) return 'vendor (vendor token)';
+  if (url.startsWith('/api/supplier')) return 'supplier (supplier token)';
   if (url.startsWith('/api/auth') || url.startsWith('/api/me') || url.startsWith('/api/account')) return 'customer account';
   if (url.startsWith('/api/pay') || url.includes('xpay') || url.includes('fawry')) return 'payments';
   if (url.startsWith('/api/')) return 'storefront';
