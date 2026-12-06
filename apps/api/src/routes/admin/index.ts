@@ -12,6 +12,7 @@ import { affiliatesAdminRoutes } from './affiliates.js';
 import { vendorsAdminRoutes } from './vendors.js';
 import { expensesAdminRoutes } from './expenses.js';
 import { importsAdminRoutes } from './imports.js';
+import { suppliersAdminRoutes } from './suppliers.js';
 
 /** The admin console API: same paths and shapes as the live store's functions/api/admin/*. */
 export async function adminRoutes(app: Router, env: Env) {
@@ -27,4 +28,5 @@ export async function adminRoutes(app: Router, env: Env) {
   await vendorsAdminRoutes(app, env);
   await expensesAdminRoutes(app, env);
   await importsAdminRoutes(app, env);
+  await suppliersAdminRoutes(app, env);
 }
