@@ -9,6 +9,7 @@ import { FulfillmentRequest, Supplier, SupplierInvoice, SupplierProduct, SUPPLIE
 import { Order, Product, nextId, nowUtc } from '../../models.js';
 import { area, body, json, owner, query, type Env } from './_shared.js';
 import { SupplierAssignmentService } from '../../application/SupplierAssignmentService.js';
+import { SupplierSettlementService } from '../../application/SupplierSettlementService.js';
 
 const clip = (v: unknown, n = 160) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const num = (v: unknown, fallback = 0) => (v === null || v === undefined || v === '' ? fallback : Math.max(0, Number(v) || 0));
@@ -19,6 +20,7 @@ const strip = (o: any) => {
 };
 
 const assignment = new SupplierAssignmentService();
+const settlement = new SupplierSettlementService();
 
 export async function suppliersAdminRoutes(app: Router, env: Env) {
   // ---- suppliers ----
@@ -234,6 +236,39 @@ export async function suppliersAdminRoutes(app: Router, env: Env) {
       }
     }
     const r = await assignment.assign(orderId, String(staff.user || 'staff'), manual);
+    return json(res, r.body, r.status);
+  });
+
+  // ---- supplier money (owner only: this is the finance surface) ----
+  app.get('/api/admin/suppliers/statement', async (req, res) => {
+    if (!(await owner(req, env))) return json(res, { error: 'unauthorized' }, 401);
+    const q = query(req);
+    const supplierId = Number(q.supplier_id) || 0;
+    if (!supplierId) return json(res, { error: 'supplier_id required' }, 400);
+    const from = q.from ? clip(q.from, 30) : null;
+    const to = q.to ? clip(q.to, 30) : null;
+    const statement = await settlement.statement(supplierId, from, to);
+    if (!statement) return json(res, { error: 'not found' }, 404);
+    return json(res, statement);
+  });
+
+  app.post('/api/admin/suppliers/invoices', async (req, res) => {
+    if (!(await owner(req, env))) return json(res, { error: 'unauthorized' }, 401);
+    const b = await body(req);
+    if (!b) return json(res, { error: 'bad json' }, 400);
+    const supplierId = Number(b.supplier_id) || 0;
+    if (!supplierId) return json(res, { error: 'supplier_id required' }, 400);
+    const r = await settlement.createInvoice(supplierId, b.from ? clip(b.from, 30) : null, b.to ? clip(b.to, 30) : null, 'owner', b.number ? clip(b.number, 40) : undefined);
+    return json(res, r.body, r.status);
+  });
+
+  app.post('/api/admin/suppliers/invoices/pay', async (req, res) => {
+    if (!(await owner(req, env))) return json(res, { error: 'unauthorized' }, 401);
+    const b = await body(req);
+    if (!b) return json(res, { error: 'bad json' }, 400);
+    const id = Number(b.id) || 0;
+    if (!id) return json(res, { error: 'id required' }, 400);
+    const r = await settlement.recordPayment(id, Number(b.amount) || 0, 'owner', clip(b.note, 200));
     return json(res, r.body, r.status);
   });
 }

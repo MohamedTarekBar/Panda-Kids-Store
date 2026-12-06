@@ -124,3 +124,27 @@ describe('supplier admin API', () => {
     expect(await nextId('suppliers')).toBeGreaterThan(0);
   });
 });
+
+describe('supplier money API', () => {
+  it('keeps the finance surface to the owner', async () => {
+    const agent = await call('GET', `/api/admin/suppliers/statement?supplier_id=${supplierId}`, agentH);
+    expect(agent.statusCode).toBe(401);
+    const ownerRes = await call('GET', `/api/admin/suppliers/statement?supplier_id=${supplierId}`, ownerH);
+    expect(ownerRes.statusCode).toBe(200);
+    const body = JSON.parse(ownerRes.body);
+    expect(body.supplier.id).toBe(supplierId);
+    expect(body.delivered_total).toBe(0); // nothing delivered yet
+    expect(body.outstanding).toBe(0);
+  });
+
+  it('refuses an invoice for a period with no delivered orders', async () => {
+    const r = await call('POST', '/api/admin/suppliers/invoices', ownerH, { supplier_id: supplierId });
+    expect(r.statusCode).toBe(409);
+    expect(JSON.parse(r.body).error).toBe('nothing_delivered_in_period');
+  });
+
+  it('answers 404 for a supplier that does not exist', async () => {
+    const r = await call('GET', '/api/admin/suppliers/statement?supplier_id=99999', ownerH);
+    expect(r.statusCode).toBe(404);
+  });
+});
