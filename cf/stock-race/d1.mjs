@@ -8,8 +8,13 @@ import { DatabaseSync } from 'node:sqlite';
 function statement(db, sql, params) {
   return {
     run() {
+      // D1's batch returns { results, meta } per statement: rows for a SELECT, rows-affected for a write
+      if (/^\s*(select|with)\b/i.test(sql)) {
+        const rows = db.prepare(sql).all(...params);
+        return { results: rows, meta: { changes: rows.length } };
+      }
       const r = db.prepare(sql).run(...params);
-      return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
+      return { results: [], meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
     },
     all() {
       return { results: db.prepare(sql).all(...params) };

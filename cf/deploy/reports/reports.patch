@@ -1,0 +1,407 @@
+--- a/functions/api/_reportsql.js
++++ b/functions/api/_reportsql.js
+@@ -0,0 +1,123 @@
++// SQL for the reports screen, kept apart from the endpoint so the exact statements can be run
++// against a real SQLite database in the test (cf/reports/test/reports.test.mjs).
++//
++// created_at is UTC; the shop's day is Cairo. dashboard.js already uses a fixed +2h shift for
++// "today", so the same shift is used here and the two screens never disagree by a day.
++export const TZ_SHIFT = 2;
++export const DONE = "('canceled','returned','returned_shipment','returned_customer')";
++export const DAY = `date(created_at,'+${TZ_SHIFT} hours')`;
++const MAX_DAYS = 400;
++
++export function addDays(date, n) {
++  const d = new Date(String(date) + 'T00:00:00Z');
++  d.setUTCDate(d.getUTCDate() + n);
++  return d.toISOString().slice(0, 10);
++}
++
++export function cairoToday(nowMs) {
++  return new Date(Number(nowMs || Date.now()) + TZ_SHIFT * 3600000).toISOString().slice(0, 10);
++}
++
++const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !Number.isNaN(Date.parse(String(s) + 'T00:00:00Z'));
++
++/** from/to as YYYY-MM-DD; defaults to the last 30 days up to today in Cairo; swapped if reversed. */
++export function normRange(from, to, nowMs) {
++  const today = cairoToday(nowMs);
++  let f = isDate(from) ? String(from) : addDays(today, -29);
++  let t = isDate(to) ? String(to) : today;
++  if (f > t) { const x = f; f = t; t = x; }
++  if (f < addDays(t, -MAX_DAYS)) f = addDays(t, -MAX_DAYS);
++  return { from: f, to: t };
++}
++
++/**
++ * Every number the screen shows, as one batch: totals, per-day series, best sellers, governorates,
++ * statuses, payment methods, top customers, and the margin lines (cost price) for the owner.
++ * Each entry is { key, sql, binds } and returns the rows unchanged.
++ */
++export function reportQueries(range) {
++  const W = `${DAY} BETWEEN ? AND ?`;
++  const b = [range.from, range.to];
++  const D = DONE;
++  return [
++    { key: 'totals', binds: b, sql: `SELECT
++        COALESCE(SUM(CASE WHEN status NOT IN ${D} THEN 1 ELSE 0 END),0) AS orders,
++        COALESCE(SUM(CASE WHEN status NOT IN ${D} THEN total END),0) AS revenue,
++        COALESCE(SUM(CASE WHEN status NOT IN ${D} THEN shipping_fee END),0) AS shipping,
++        COALESCE(SUM(CASE WHEN status NOT IN ${D} THEN discount END),0) AS discount,
++        COALESCE(SUM(CASE WHEN status='canceled' THEN 1 ELSE 0 END),0) AS canceled,
++        COALESCE(SUM(CASE WHEN status LIKE 'returned%' THEN 1 ELSE 0 END),0) AS returned
++      FROM orders WHERE ${W}` },
++    { key: 'days', binds: b, sql: `SELECT ${DAY} AS d, COUNT(*) AS orders, COALESCE(SUM(total),0) AS revenue
++      FROM orders WHERE ${W} AND status NOT IN ${D} GROUP BY d ORDER BY d` },
++    { key: 'best', binds: b, sql: `SELECT oi.product_id AS id, oi.name AS name, SUM(oi.qty) AS qty,
++        COALESCE(SUM(oi.qty * COALESCE(oi.price,0)),0) AS revenue
++      FROM order_items oi JOIN orders o ON o.id=oi.order_id
++      WHERE date(o.created_at,'+${TZ_SHIFT} hours') BETWEEN ? AND ? AND o.status NOT IN ${D}
++        AND oi.name NOT LIKE 'ZZTEST%' AND oi.name NOT LIKE 'تجربة%'
++      GROUP BY COALESCE(CAST(oi.product_id AS TEXT), oi.name) ORDER BY qty DESC LIMIT 20` },
++    { key: 'gov', binds: b, sql: `SELECT COALESCE(NULLIF(TRIM(governorate),''),'غير محدد') AS governorate,
++        COUNT(*) AS orders, COALESCE(SUM(total),0) AS revenue
++      FROM orders WHERE ${W} AND status NOT IN ${D} GROUP BY governorate ORDER BY revenue DESC` },
++    { key: 'status', binds: b, sql: `SELECT status, COUNT(*) AS n FROM orders WHERE ${W} GROUP BY status ORDER BY n DESC` },
++    { key: 'payment', binds: b, sql: `SELECT COALESCE(NULLIF(payment_method,''),'cod') AS method, COUNT(*) AS orders,
++        COALESCE(SUM(total),0) AS revenue
++      FROM orders WHERE ${W} AND status NOT IN ${D} GROUP BY method ORDER BY revenue DESC` },
++    { key: 'customers', binds: b, sql: `SELECT phone, MAX(customer_name) AS name, COUNT(*) AS orders,
++        COALESCE(SUM(total),0) AS spent
++      FROM orders WHERE ${W} AND status NOT IN ${D} GROUP BY phone ORDER BY spent DESC LIMIT 10` },
++    { key: 'margin', binds: b, sql: `SELECT COALESCE(SUM(oi.qty),0) AS items,
++        COALESCE(SUM((COALESCE(oi.price,0) - COALESCE(p.cost_price,0)) * oi.qty),0) AS margin,
++        COALESCE(SUM(CASE WHEN p.cost_price IS NULL THEN 1 ELSE 0 END),0) AS lines_without_cost
++      FROM order_items oi JOIN orders o ON o.id=oi.order_id LEFT JOIN products p ON p.id=oi.product_id
++      WHERE date(o.created_at,'+${TZ_SHIFT} hours') BETWEEN ? AND ? AND o.status NOT IN ${D}` },
++  ];
++}
++
++/** The average order value, rounded to piastres, or 0. */
++export function aov(totals) {
++  const n = Number(totals && totals.orders) || 0;
++  return n ? Math.round((Number(totals.revenue) || 0) / n * 100) / 100 : 0;
++}
++
++/** Fill the days with nothing sold, so the chart has a bar slot for every day in the range. */
++export function fillDays(range, rows) {
++  const by = new Map((rows || []).map((r) => [r.d, r]));
++  const out = [];
++  for (let d = range.from; d <= range.to; d = addDays(d, 1)) {
++    const r = by.get(d);
++    out.push({ d, orders: r ? Number(r.orders) || 0 : 0, revenue: r ? Number(r.revenue) || 0 : 0 });
++  }
++  return out;
++}
++
++/**
++ * Turn the batch's results into the payload the screen reads. Pure, so the test can compare
++ * numbers instead of eyeballing SQL output.
++ */
++export function shapeReport(range, byKey) {
++  const rows = (k) => (byKey[k] && byKey[k].results) || [];
++  const t = rows('totals')[0] || {};
++  const m = rows('margin')[0] || {};
++  return {
++    range: { from: range.from, to: range.to, tz: `+${TZ_SHIFT}` },
++    totals: {
++      orders: Number(t.orders) || 0,
++      revenue: Number(t.revenue) || 0,
++      shipping: Number(t.shipping) || 0,
++      discount: Number(t.discount) || 0,
++      aov: aov(t),
++      canceled: Number(t.canceled) || 0,
++      returned: Number(t.returned) || 0,
++      items: Number(m.items) || 0,
++      margin: Number(m.margin) || 0,
++      lines_without_cost: Number(m.lines_without_cost) || 0,
++    },
++    days: fillDays(range, rows('days')),
++    best: rows('best').map((r) => ({ id: r.id, name: r.name, qty: Number(r.qty) || 0, revenue: Number(r.revenue) || 0 })),
++    gov: rows('gov').map((r) => ({ governorate: r.governorate, orders: Number(r.orders) || 0, revenue: Number(r.revenue) || 0 })),
++    status: rows('status').map((r) => ({ status: r.status, n: Number(r.n) || 0 })),
++    payment: rows('payment').map((r) => ({ method: r.method, orders: Number(r.orders) || 0, revenue: Number(r.revenue) || 0 })),
++    customers: rows('customers').map((r) => ({ phone: r.phone, name: r.name, orders: Number(r.orders) || 0, spent: Number(r.spent) || 0 })),
++  };
++}
+--- a/functions/api/admin/reports.js
++++ b/functions/api/admin/reports.js
+@@ -0,0 +1,67 @@
++// GET /api/admin/reports?from=YYYY-MM-DD&to=YYYY-MM-DD
++//   Every number the reports screen shows, in one call and one D1 batch: totals, per-day series,
++//   best sellers, sales by governorate, statuses, payment methods, top customers, margin.
++// GET /api/admin/reports?...&format=csv&table=days|best|gov|status|payment|customers
++//   The same numbers as a CSV for Excel (UTF-8 BOM so Arabic opens correctly).
++// Read-only. Owner and orders staff. Results are cached per isolate for 60 s because this is the
++// heaviest read the panel makes and D1's free tier counts every row it returns.
++import { json, authRole, can } from '../_util.js';
++import { normRange, reportQueries, shapeReport } from '../_reportsql.js';
++
++const TTL = 60000;
++const CACHE = new Map();
++
++const cell = (v) => {
++  let s = String(v ?? '');
++  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s; // spreadsheet formula guard
++  return '"' + s.replace(/"/g, '""') + '"';
++};
++const csv = (name, head, rows) => new Response('﻿' + [head.map(cell).join(','), ...rows.map((r) => r.map(cell).join(','))].join('\r\n'), {
++  headers: {
++    'Content-Type': 'text/csv; charset=utf-8',
++    'Content-Disposition': `attachment; filename="panda-${name}-${new Date().toISOString().slice(0, 10)}.csv"`,
++    'Cache-Control': 'no-store',
++  },
++});
++
++const TABLES = {
++  days: (d) => ({ name: 'sales-by-day', head: ['التاريخ', 'عدد الطلبات', 'المبيعات'], rows: d.days.map((r) => [r.d, r.orders, r.revenue]) }),
++  best: (d) => ({ name: 'best-sellers', head: ['#', 'المنتج', 'القطع المبيعة', 'المبيعات'], rows: d.best.map((r, i) => [i + 1, r.name, r.qty, r.revenue]) }),
++  gov: (d) => ({ name: 'sales-by-governorate', head: ['المحافظة', 'عدد الطلبات', 'المبيعات'], rows: d.gov.map((r) => [r.governorate, r.orders, r.revenue]) }),
++  status: (d) => ({ name: 'orders-by-status', head: ['الحالة', 'عدد الطلبات'], rows: d.status.map((r) => [r.status, r.n]) }),
++  payment: (d) => ({ name: 'orders-by-payment', head: ['طريقة الدفع', 'عدد الطلبات', 'المبيعات'], rows: d.payment.map((r) => [r.method, r.orders, r.revenue]) }),
++  customers: (d) => ({ name: 'top-customers', head: ['العميل', 'الموبايل', 'عدد الطلبات', 'إجمالي الشراء'], rows: d.customers.map((r) => [r.name || '', r.phone || '', r.orders, r.spent]) }),
++};
++
++export async function onRequestGet({ request, env }) {
++  const a = await authRole(request, env);
++  if (!a || a.role === 'vendor' || !can(a, 'orders')) return json({ error: 'unauthorized' }, 401);
++  const u = new URL(request.url);
++  const range = normRange(u.searchParams.get('from'), u.searchParams.get('to'), Date.now());
++  const owner = a.role === 'owner';
++  try {
++    const key = `${range.from}|${range.to}`;
++    const hit = CACHE.get(key);
++    let data = hit && Date.now() - hit.at < TTL ? hit.data : null;
++    if (!data) {
++      const qs = reportQueries(range);
++      const res = await env.DB.batch(qs.map((q) => env.DB.prepare(q.sql).bind(...q.binds)));
++      const byKey = {};
++      qs.forEach((q, i) => { byKey[q.key] = res[i] || { results: [] }; });
++      data = shapeReport(range, byKey);
++      if (CACHE.size > 24) CACHE.clear();
++      CACHE.set(key, { at: Date.now(), data });
++    }
++    if (u.searchParams.get('format') === 'csv') {
++      const t = TABLES[String(u.searchParams.get('table') || 'days')];
++      if (!t) return json({ error: 'unknown table' }, 400);
++      const built = t(data);
++      return csv(built.name, built.head, built.rows);
++    }
++    const out = { ...data, owner, generated_at: new Date().toISOString() };
++    if (!owner) { out.totals = { ...out.totals, margin: null, lines_without_cost: 0 }; out.customers = []; }
++    return json(out);
++  } catch (e) {
++    return json({ error: 'db unavailable' }, 503);
++  }
++}
+--- a/public/assets/js/reports.js
++++ b/public/assets/js/reports.js
+@@ -0,0 +1,198 @@
++/* Reports screen for the Panda admin panel: a date range, then sales, best sellers and sales by
++   governorate, with a CSV for each table.
++   Self-contained on purpose: it injects its own tab, its own section and its own menu entry, so the
++   only change to the existing panel is one <script> line in admin.html. It reads the same
++   /api/admin/reports endpoint for everything, and never writes. */
++(function () {
++  const ROLE_OK = ['owner', 'orders'];
++  const E = (s) => escHtml(s == null ? '' : String(s));
++  const A = (s) => escAttr(s == null ? '' : String(s));
++  const money = (n) => (n == null ? '—' : (Math.round(Number(n) * 100) / 100).toLocaleString('en-EG') + ' ج.م');
++  const num = (n) => (n == null ? '—' : Number(n).toLocaleString('en-EG'));
++  const ST = { new: 'جديد', confirmed: 'مؤكد', shipped: 'تم الشحن', delivered: 'تم التسليم', canceled: 'ملغي', returned: 'مرتجع', returned_shipment: 'مرتجع شحن', returned_customer: 'مرتجع عميل' };
++  const PAY = { cod: 'الدفع عند الاستلام', instapay: 'إنستاباي', xpay: 'بطاقة أونلاين' };
++
++  const css = `
++  #repBar{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
++  #repBar label{font-size:12.5px;color:var(--mute);display:flex;flex-direction:column;gap:4px}
++  #repBar input[type=date]{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;font:inherit}
++  #repQuick{display:flex;gap:6px;flex-wrap:wrap}
++  #repQuick button{font-size:12.5px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
++  #repQuick button.on{background:var(--bur,#2e7d32);border-color:transparent;color:#fff}
++  #repBody{display:grid;grid-template-columns:1fr;gap:12px}
++  @media(min-width:820px){#repBody{grid-template-columns:1fr 1fr}#repBody .wide{grid-column:1/-1}}
++  #repBody .rc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
++  #repBody .rh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
++  #repBody .rh b{font-size:14px}
++  #repBody .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
++  #repBody .kpi div{background:rgba(127,127,127,.07);border-radius:12px;padding:10px 6px;text-align:center}
++  #repBody .kpi b{display:block;font-size:15px}
++  #repBody .kpi span{font-size:11.5px;color:var(--mute)}
++  #repBody table{width:100%;border-collapse:collapse;font-size:13px}
++  #repBody th,#repBody td{padding:7px 4px;border-top:1px dashed var(--line);text-align:right}
++  #repBody th{color:var(--mute);font-weight:600;font-size:12px;border-top:0}
++  #repBody td.n{font-variant-numeric:tabular-nums}
++  #repBody .empty{color:var(--mute);font-size:13px;padding:8px 0}
++  #repChart{display:flex;gap:2px;align-items:flex-end;height:90px;overflow-x:auto;padding-bottom:4px}
++  #repChart .b{flex:1 0 8px;max-width:34px;background:var(--bur,#2e7d32);border-radius:6px 6px 0 0;min-height:2px;opacity:.85}
++  #repChart .b:hover{opacity:1}
++  #repNote{font-size:11.5px;color:var(--mute);margin-top:6px}
++  .repCsv{font-size:11.5px;padding:5px 10px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
++  `;
++  const style = document.createElement('style');
++  style.textContent = css;
++  document.head.appendChild(style);
++
++  const cairo = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
++  const shift = (iso, days) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
++  const today = () => cairo(new Date());
++  const short = (d) => (d || '').slice(5);
++
++  let state = { from: shift(today(), -29), to: today() };
++  let inflight = null;
++
++  function build() {
++    const tabs = document.querySelector('.adm-tabs');
++    if (tabs && !tabs.querySelector('button[data-tab="reports"]')) {
++      const b = document.createElement('button');
++      b.dataset.tab = 'reports';
++      b.dataset.roles = 'owner orders';
++      b.textContent = 'التقارير';
++      const before = tabs.querySelector('button[data-tab="activity"]');
++      tabs.insertBefore(b, before || null);
++      b.addEventListener('click', () => render());
++    }
++    const content = document.querySelector('.adm-content');
++    if (content && !document.getElementById('tab-reports')) {
++      const s = document.createElement('section');
++      s.id = 'tab-reports';
++      s.style.display = 'none';
++      s.innerHTML = `
++        <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
++          <div id="repBar">
++            <label>من<input type="date" id="repFrom"></label>
++            <label>إلى<input type="date" id="repTo"></label>
++            <div id="repQuick">
++              <button data-q="today">اليوم</button>
++              <button data-q="7">٧ أيام</button>
++              <button data-q="30">٣٠ يومًا</button>
++              <button data-q="month">الشهر الحالي</button>
++            </div>
++            <button class="btn" id="repGo" style="min-height:38px">عرض التقرير</button>
++          </div>
++        </div>
++        <div id="repBody"></div>`;
++      content.appendChild(s);
++      const from = s.querySelector('#repFrom'), to = s.querySelector('#repTo');
++      from.value = state.from; to.value = state.to;
++      const apply = () => { state = { from: from.value || state.from, to: to.value || state.to }; render(); };
++      s.querySelector('#repGo').addEventListener('click', apply);
++      from.addEventListener('change', apply);
++      to.addEventListener('change', apply);
++      s.querySelectorAll('#repQuick button').forEach((btn) => btn.addEventListener('click', () => {
++        const q = btn.dataset.q;
++        const t = today();
++        state = q === 'today' ? { from: t, to: t } : q === 'month' ? { from: t.slice(0, 8) + '01', to: t } : { from: shift(t, -(Number(q) - 1)), to: t };
++        from.value = state.from; to.value = state.to;
++        s.querySelectorAll('#repQuick button').forEach((x) => x.classList.toggle('on', x === btn));
++        render();
++      }));
++      const d30 = s.querySelector('#repQuick button[data-q="30"]');
++      if (d30) d30.classList.add('on');
++    }
++    // the sidebar menu is rebuilt by the panel from navItemsFor(): add the entry there once
++    if (typeof navItemsFor === 'function' && !window.__repNav) {
++      window.__repNav = true;
++      const orig = navItemsFor;
++      window.navItemsFor = function () {
++        const groups = orig();
++        if (!ROLE_OK.includes(window.role)) return groups;
++        const item = { t: 'reports', l: 'التقارير', roles: 'owner orders', ic: '' };
++        const last = groups[groups.length - 1];
++        if (last) last.items = last.items.concat([item]); else groups.push({ g: 'التقارير', items: [item] });
++        return groups;
++      };
++    }
++  }
++
++  async function api(path) { return LM.api(path, { headers: auth(), fresh: 1 }); }
++
++  function csvButton(table, label) {
++    return `<button class="repCsv" data-csv="${A(table)}">⬇️ ${E(label)}</button>`;
++  }
++
++  function paint(d) {
++    const box = document.getElementById('repBody');
++    if (!box) return;
++    const t = d.totals || {};
++    const maxRev = Math.max(1, ...(d.days || []).map((x) => x.revenue));
++    const bars = (d.days || []).map((x) => `<div class="b" style="height:${Math.max(2, Math.round((x.revenue / maxRev) * 88))}px" title="${A(x.d)} · ${A(money(x.revenue))} · ${A(num(x.orders))} طلب"></div>`).join('');
++    const bestRows = (d.best || []).map((b, i) => `<tr><td class="n">${i + 1}</td><td>${E(b.name)}</td><td class="n">${num(b.qty)}</td><td class="n">${money(b.revenue)}</td></tr>`).join('');
++    const govRows = (d.gov || []).map((g) => `<tr><td>${E(g.governorate)}</td><td class="n">${num(g.orders)}</td><td class="n">${money(g.revenue)}</td></tr>`).join('');
++    const payRows = (d.payment || []).map((p) => `<tr><td>${E(PAY[p.method] || p.method)}</td><td class="n">${num(p.orders)}</td><td class="n">${money(p.revenue)}</td></tr>`).join('');
++    const stRows = (d.status || []).map((s) => `<tr><td>${E(ST[s.status] || s.status)}</td><td class="n">${num(s.n)}</td></tr>`).join('');
++    const custRows = (d.customers || []).map((c) => `<tr><td>${E(c.name || 'بدون اسم')}</td><td style="direction:ltr;text-align:right">${E(c.phone)}</td><td class="n">${num(c.orders)}</td><td class="n">${money(c.spent)}</td></tr>`).join('');
++    box.innerHTML = `
++      <div class="rc wide"><div class="rh"><b>الفترة ${E(d.range.from)} ← ${E(d.range.to)}</b><span style="font-size:12px;color:var(--mute)">بتوقيت القاهرة</span></div>
++        <div class="kpi">
++          <div><b>${num(t.orders)}</b><span>طلب</span></div>
++          <div><b>${money(t.revenue)}</b><span>المبيعات</span></div>
++          <div><b>${money(t.aov)}</b><span>متوسط الطلب</span></div>
++          <div><b>${num(t.items)}</b><span>قطعة مبيعة</span></div>
++          <div><b>${num(t.canceled)}</b><span>ملغي</span></div>
++          <div><b>${num(t.returned)}</b><span>مرتجع</span></div>
++          ${d.owner ? `<div><b>${money(t.margin)}</b><span>الهامش${t.lines_without_cost ? ' *' : ''}</span></div><div><b>${money(t.shipping)}</b><span>الشحن</span></div><div><b>${money(t.discount)}</b><span>الخصومات</span></div>` : ''}
++        </div>
++        ${d.owner && t.lines_without_cost ? `<div id="repNote">* ${num(t.lines_without_cost)} بند بلا سعر تكلفة مسجل، فيُحسب هامشه كاملًا.</div>` : ''}
++      </div>
++      <div class="rc wide"><div class="rh"><b>المبيعات يومًا بيوم</b>${csvButton('days', 'CSV')}</div>
++        <div id="repChart">${bars || '<div class="empty">لا توجد مبيعات في هذه الفترة.</div>'}</div>
++        <div id="repNote">${(d.days || []).length ? E(short(d.days[0].d)) + ' ← ' + E(short(d.days[d.days.length - 1].d)) + ' · أقصى يوم ' + E(money(maxRev === 1 ? 0 : maxRev)) : ''}</div>
++      </div>
++      <div class="rc"><div class="rh"><b>الأكثر مبيعًا</b>${csvButton('best', 'CSV')}</div>
++        ${bestRows ? `<table><thead><tr><th>#</th><th>المنتج</th><th>قطع</th><th>المبيعات</th></tr></thead><tbody>${bestRows}</tbody></table>` : '<div class="empty">لا توجد مبيعات في هذه الفترة.</div>'}</div>
++      <div class="rc"><div class="rh"><b>المبيعات حسب المحافظة</b>${csvButton('gov', 'CSV')}</div>
++        ${govRows ? `<table><thead><tr><th>المحافظة</th><th>طلبات</th><th>المبيعات</th></tr></thead><tbody>${govRows}</tbody></table>` : '<div class="empty">لا توجد مبيعات في هذه الفترة.</div>'}</div>
++      <div class="rc"><div class="rh"><b>طرق الدفع</b>${csvButton('payment', 'CSV')}</div>
++        ${payRows ? `<table><thead><tr><th>الطريقة</th><th>طلبات</th><th>المبيعات</th></tr></thead><tbody>${payRows}</tbody></table>` : '<div class="empty">لا توجد بيانات.</div>'}</div>
++      <div class="rc"><div class="rh"><b>حالات الطلبات</b>${csvButton('status', 'CSV')}</div>
++        ${stRows ? `<table><thead><tr><th>الحالة</th><th>عدد</th></tr></thead><tbody>${stRows}</tbody></table>` : '<div class="empty">لا توجد بيانات.</div>'}</div>
++      ${d.owner ? `<div class="rc wide"><div class="rh"><b>أفضل العملاء</b>${csvButton('customers', 'CSV')}</div>
++        ${custRows ? `<table><thead><tr><th>العميل</th><th>الموبايل</th><th>طلبات</th><th>إجمالي الشراء</th></tr></thead><tbody>${custRows}</tbody></table>` : '<div class="empty">لا توجد بيانات.</div>'}</div>` : ''}`;
++    box.querySelectorAll('[data-csv]').forEach((b) => b.addEventListener('click', () => download(b.dataset.csv)));
++  }
++
++  async function download(table) {
++    try {
++      const url = `/api/admin/reports?from=${encodeURIComponent(state.from)}&to=${encodeURIComponent(state.to)}&format=csv&table=${encodeURIComponent(table)}`;
++      const r = await fetch(url, { headers: auth() });
++      if (!r.ok) throw new Error('http ' + r.status);
++      const blob = await r.blob();
++      const a = document.createElement('a');
++      a.href = URL.createObjectURL(blob);
++      a.download = `panda-${table}-${state.from}_${state.to}.csv`;
++      document.body.appendChild(a); a.click(); a.remove();
++      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
++    } catch (e) { alert('تعذّر تحميل الملف: ' + (e.message || e)); }
++  }
++
++  async function render() {
++    const box = document.getElementById('repBody');
++    if (!box) return;
++    if (inflight) return inflight;
++    box.innerHTML = '<div class="rc wide" style="opacity:.6"><div class="empty">جارٍ تجهيز التقرير…</div></div>';
++    inflight = (async () => {
++      try {
++        const d = await api(`/api/admin/reports?from=${encodeURIComponent(state.from)}&to=${encodeURIComponent(state.to)}`);
++        paint(d);
++        return d;
++      } catch (e) {
++        if (e.status !== 401) box.innerHTML = '<div class="rc wide"><div class="empty">تعذّر تحميل التقرير حاليًا. جرّب مرة أخرى.</div></div>';
++      } finally { inflight = null; }
++    })();
++    return inflight;
++  }
++
++  build();
++  window.renderReports = render;
++})();
+--- a/public/admin.html
++++ b/public/admin.html
+@@ -701,6 +701,7 @@
+ <script defer src="assets/js/ximport.js?v=20261129x1"></script>
+ <script defer src="assets/js/o360.js?v=20261129h"></script>
+ <script defer src="assets/js/dash.js?v=20261129a"></script>
++<script defer src="assets/js/reports.js?v=20261209r1"></script>
+ <script defer src="assets/js/gm.js?v=1"></script>
+ </body>
+ </html>
