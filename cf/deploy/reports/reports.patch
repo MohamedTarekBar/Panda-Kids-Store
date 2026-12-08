@@ -196,7 +196,7 @@
 +}
 --- a/public/assets/js/reports.js
 +++ b/public/assets/js/reports.js
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,212 @@
 +/* Reports screen for the Panda admin panel: a date range, then sales, best sellers and sales by
 +   governorate, with a CSV for each table.
 +   Self-contained on purpose: it injects its own tab, its own section and its own menu entry, so the
@@ -224,17 +224,24 @@
 +  #repBody .rh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
 +  #repBody .rh b{font-size:14px}
 +  #repBody .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-+  #repBody .kpi div{background:rgba(127,127,127,.07);border-radius:12px;padding:10px 6px;text-align:center}
-+  #repBody .kpi b{display:block;font-size:15px}
++  #repBody .kpi div{background:rgba(127,127,127,.07);border-radius:12px;padding:10px 6px;text-align:center;min-width:0}
++  #repBody .kpi b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
++  #repBody .rc{min-width:0}
++  @media(max-width:560px){#repBody .kpi{grid-template-columns:1fr 1fr}#repBody .kpi b{font-size:13.5px}#repBody .kpi span{font-size:11px}}
 +  #repBody .kpi span{font-size:11.5px;color:var(--mute)}
 +  #repBody table{width:100%;border-collapse:collapse;font-size:13px}
 +  #repBody th,#repBody td{padding:7px 4px;border-top:1px dashed var(--line);text-align:right}
 +  #repBody th{color:var(--mute);font-weight:600;font-size:12px;border-top:0}
 +  #repBody td.n{font-variant-numeric:tabular-nums}
 +  #repBody .empty{color:var(--mute);font-size:13px;padding:8px 0}
-+  #repChart{display:flex;gap:2px;align-items:flex-end;height:90px;overflow-x:auto;padding-bottom:4px}
-+  #repChart .b{flex:1 0 8px;max-width:34px;background:var(--bur,#2e7d32);border-radius:6px 6px 0 0;min-height:2px;opacity:.85}
-+  #repChart .b:hover{opacity:1}
++  #repChart{display:flex;gap:2px;align-items:flex-end;overflow-x:auto;padding:2px 0 0}
++  #repChart .col{flex:1 0 10px;max-width:36px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:104px}
++  #repChart .b{width:100%;background:var(--gold,#4DAF4A);border-radius:6px 6px 2px 2px;min-height:2px;opacity:.9;transition:opacity .15s}
++  #repChart .col:hover .b{opacity:1}
++  #repChart .b.zero{background:var(--line);opacity:.7}
++  #repChart .lb{font-size:9.5px;color:var(--mute);white-space:nowrap;line-height:1}
++  #repChart .lb.hide{visibility:hidden}
++  #repAxisTop{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);margin-bottom:4px}
 +  #repNote{font-size:11.5px;color:var(--mute);margin-top:6px}
 +  .repCsv{font-size:11.5px;padding:5px 10px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
 +  `;
@@ -324,8 +331,15 @@
 +    const box = document.getElementById('repBody');
 +    if (!box) return;
 +    const t = d.totals || {};
-+    const maxRev = Math.max(1, ...(d.days || []).map((x) => x.revenue));
-+    const bars = (d.days || []).map((x) => `<div class="b" style="height:${Math.max(2, Math.round((x.revenue / maxRev) * 88))}px" title="${A(x.d)} · ${A(money(x.revenue))} · ${A(num(x.orders))} طلب"></div>`).join('');
++    const days = d.days || [];
++    const maxRev = Math.max(1, ...days.map((x) => x.revenue));
++    const perRow = (window.innerWidth || 1024) < 560 ? 3 : 6; // a readable date under a few bars, never a crowd
++    const step = Math.max(1, Math.ceil(days.length / perRow));
++    const bars = days.map((x, i) => {
++      const h = Math.max(2, Math.round((x.revenue / maxRev) * 84));
++      const show = i === 0 || i === days.length - 1 || i % step === 0;
++      return `<div class="col" title="${A(x.d)} · ${A(money(x.revenue))} · ${A(num(x.orders))} طلب"><div class="b${x.revenue ? '' : ' zero'}" style="height:${h}px"></div><span class="lb${show ? '' : ' hide'}">${E(short(x.d))}</span></div>`;
++    }).join('');
 +    const bestRows = (d.best || []).map((b, i) => `<tr><td class="n">${i + 1}</td><td>${E(b.name)}</td><td class="n">${num(b.qty)}</td><td class="n">${money(b.revenue)}</td></tr>`).join('');
 +    const govRows = (d.gov || []).map((g) => `<tr><td>${E(g.governorate)}</td><td class="n">${num(g.orders)}</td><td class="n">${money(g.revenue)}</td></tr>`).join('');
 +    const payRows = (d.payment || []).map((p) => `<tr><td>${E(PAY[p.method] || p.method)}</td><td class="n">${num(p.orders)}</td><td class="n">${money(p.revenue)}</td></tr>`).join('');
@@ -345,8 +359,8 @@
 +        ${d.owner && t.lines_without_cost ? `<div id="repNote">* ${num(t.lines_without_cost)} بند بلا سعر تكلفة مسجل، فيُحسب هامشه كاملًا.</div>` : ''}
 +      </div>
 +      <div class="rc wide"><div class="rh"><b>المبيعات يومًا بيوم</b>${csvButton('days', 'CSV')}</div>
-+        <div id="repChart">${bars || '<div class="empty">لا توجد مبيعات في هذه الفترة.</div>'}</div>
-+        <div id="repNote">${(d.days || []).length ? E(short(d.days[0].d)) + ' ← ' + E(short(d.days[d.days.length - 1].d)) + ' · أقصى يوم ' + E(money(maxRev === 1 ? 0 : maxRev)) : ''}</div>
++        ${days.length ? `<div id="repAxisTop"><span>أقصى يوم ${money(maxRev === 1 ? 0 : maxRev)}</span><span>${num(days.length)} يوم</span></div>
++        <div id="repChart">${bars}</div>` : '<div class="empty">لا توجد مبيعات في هذه الفترة.</div>'}
 +      </div>
 +      <div class="rc"><div class="rh"><b>الأكثر مبيعًا</b>${csvButton('best', 'CSV')}</div>
 +        ${bestRows ? `<table><thead><tr><th>#</th><th>المنتج</th><th>قطع</th><th>المبيعات</th></tr></thead><tbody>${bestRows}</tbody></table>` : '<div class="empty">لا توجد مبيعات في هذه الفترة.</div>'}</div>
