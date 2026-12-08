@@ -6,7 +6,7 @@
 import { json, authRole, hashPassword, newSalt } from '../_util.js';
 
 const ROLES = new Set(['products', 'orders', 'owner', 'vendor']);
-// a role is valid when it is one of the four built-ins or a role the owner created in the roles screen
+// a role is valid when it is one of the four built-ins or a role the owner created in the roles API
 async function roleExists(env, key) {
   if (ROLES.has(key)) return true;
   try { const r = await env.DB.prepare('SELECT key FROM roles WHERE key=?').bind(key).first(); return !!r; } catch { return false; }
@@ -21,7 +21,7 @@ async function ownerOnly(request, env) {
 export async function onRequestGet({ request, env }) {
   if (!(await ownerOnly(request, env))) return json({ error: 'unauthorized' }, 401);
   try {
-    const { results } = await env.DB.prepare('SELECT username, role, active, created_at, display_name, must_change_password, commission_pct FROM staff ORDER BY created_at').all();
+    const { results } = await env.DB.prepare('SELECT username, role, active, created_at, display_name, must_change_password, commission_pct, totp_enabled FROM staff ORDER BY created_at').all();
     return json({ staff: results || [] });
   } catch { return json({ error: 'db unavailable' }, 503); }
 }
@@ -80,6 +80,13 @@ export async function onRequestPatch({ request, env }) {
         if ((c?.n || 0) <= 1) return json({ error: 'cannot demote the last owner' }, 400);
       }
       await env.DB.prepare('UPDATE staff SET role=? WHERE username=?').bind(wanted, username).run();
+    }
+    // owner-only recovery path: clear a row's 2FA so the person can enroll again from their own phone
+    if (b.reset_2fa) {
+      const t = await env.DB.prepare('SELECT role FROM staff WHERE username=?').bind(username).first();
+      if (!t) return json({ error: 'not found' }, 404);
+      await env.DB.prepare('UPDATE staff SET totp_secret=NULL, totp_pending=NULL, totp_enabled=0, totp_last=0, totp_recovery=NULL WHERE username=?').bind(username).run();
+      return json({ ok: true });
     }
     if (b.active !== undefined) {
       if (!b.active) {

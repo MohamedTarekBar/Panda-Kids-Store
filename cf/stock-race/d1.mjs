@@ -36,9 +36,15 @@ export function makeD1(path = ':memory:') {
     },
     /** D1 runs a batch as one transaction: every statement commits or none does. */
     async batch(stmts) {
+      // A harness that returns nothing is worse than no test: a green run then reads as proof.
+      if (!Array.isArray(stmts) || stmts.length === 0) throw new Error('d1.batch: called with no statements');
       db.exec('BEGIN IMMEDIATE');
       try {
-        const out = stmts.map((s) => s.run());
+        const out = stmts.map((s, i) => {
+          const r = s.run();
+          if (!r || !Array.isArray(r.results) || !r.meta) throw new Error(`d1.batch: statement ${i} returned no result object`);
+          return r;
+        });
         db.exec('COMMIT');
         return out;
       } catch (e) {

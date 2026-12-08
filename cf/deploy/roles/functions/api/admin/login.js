@@ -4,6 +4,7 @@ import { json, makeStaffToken, hashPassword } from '../_util.js';
 import { ensurePerms } from '../_perms.js';
 import { clientIp } from '../_ratelimit.js';
 import { ensureTotp, checkCode, useRecovery } from '../_totp.js';
+import { makeEnrollTicket } from '../_util.js';
 
 // failed-attempt counters (D1 rate_log): per IP, per IP+username, and a high global ceiling per username.
 // Lockouts count FAILURES only. The per-username limit is keyed with the IP so a stranger can't lock the owner out.
@@ -43,6 +44,8 @@ export async function onRequestPost({ request, env }) {
       await note(uname, 0);
       return json({ error: 'wrong credentials' }, 401);
     }
+    // no 2FA on the row yet: no session. Hand back a short ticket that only opens the enrollment flow.
+    if (!s.totp_enabled) return json({ enroll_required: true, ticket: await makeEnrollTicket(env, s.canon) });
     if (s.totp_enabled) {
       const code = String(b.code || '').trim();
       if (!code) return json({ totp_required: true }); // password was right; ask for the 6-digit code (not counted as a failure)

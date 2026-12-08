@@ -39,12 +39,29 @@ function db() {
 async function run(env, range) {
   const qs = reportQueries(range);
   const res = await env.batch(qs.map((q) => env.prepare(q.sql).bind(...q.binds)));
+  // never let an empty batch read as a passing report: shapeReport fills defaults, so a silent
+  // harness would show zeroes and the assertions below would be checking nothing.
+  if (!Array.isArray(res) || res.length !== qs.length) {
+    throw new Error(`batch returned ${Array.isArray(res) ? res.length : typeof res} results for ${qs.length} statements`);
+  }
   const byKey = {};
-  qs.forEach((q, i) => { byKey[q.key] = res[i] || { results: [] }; });
+  qs.forEach((q, i) => {
+    const r = res[i];
+    if (!r || !Array.isArray(r.results)) throw new Error(`batch result ${i} (${q.key}) has no rows array`);
+    byKey[q.key] = r;
+  });
   return shapeReport(range, byKey);
 }
 
 const RANGE = { from: '2026-12-01', to: '2026-12-03' };
+
+test('harness: the seeded rows really come back through batch', async () => {
+  const env = db();
+  const res = await env.batch([env.prepare('SELECT COUNT(*) n FROM orders')]);
+  const n = Number(res[0].results[0].n);
+  console.log(`  harness: batch returned ${n} seeded orders`);
+  assert.ok(n >= 4, 'batch returned no rows: the harness is not talking to the database');
+});
 
 test('totals: valid orders only, money without the cancelled one', async () => {
   const d = await run(db(), RANGE);

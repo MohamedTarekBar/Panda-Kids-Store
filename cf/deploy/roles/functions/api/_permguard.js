@@ -1,7 +1,7 @@
 // The permission gate for /api/admin/*.
 //
-// It runs before the audited wrapper, so a request that is refused never pays for the audit's own
-// reads. Three rules keep it safe to deploy:
+// It runs in front of the admin middleware chain, so a refused request costs one cached auth
+// lookup and nothing else. Three rules keep it safe to deploy:
 //   - a route with no rule is untouched;
 //   - an unauthenticated request is left to the endpoint, which answers 401 exactly as before;
 //   - while enforcement is off (the default), a refusal is only recorded in the activity log.
