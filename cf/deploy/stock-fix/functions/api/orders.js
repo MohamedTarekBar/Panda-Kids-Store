@@ -4,15 +4,15 @@
 // Protection: honeypot + min-fill-time, per-phone and per-IP rate limits, duplicate-order guard,
 // server-side coupon validation keyed to phone + address fingerprint, phone normalization.
 import { json, normPhone, authRole } from './_util.js';
+import { loadOffers, offerFor } from './_offers.js';
 import { validateCoupon, addrHash, ipFingerprint, recordRedemption } from './_coupons.js';
 import { tokOf } from './_tok.js';
 import { orderTg } from './_ordertg.js';
 import { tooMany, clientIp, retryAfter } from './_ratelimit.js';
-import { TP_KEY } from './products.js';
 import { ensureGuard, checkGuard } from './_guard.js';
 import { logActivity } from './_audit.js';
 import { ensureAddr, saveAddress } from './_addr.js';
-import { heldQty, sweepHolds } from './_hold.js';
+import { sweepHolds } from './_hold.js';
 import { demandOf, stockFitWhere, stockShortfall } from './_stockfit.js';
 import { loadRules, evalRules, buildCtx, onlineTypes, pinMismatch } from './_payrules.js';
 import { authSoc, loginRequired, ensureOrderCol, isLegacyApp } from './auth/_soc.js';
@@ -26,6 +26,14 @@ async function ensureShipPending(env) {
   if (spReady) return;
   try { await env.DB.prepare('ALTER TABLE orders ADD COLUMN shipping_pending INTEGER DEFAULT 0').run(); } catch { /* already there */ }
   spReady = true;
+}
+
+let idxReady = false;
+async function ensureIdem(env) {
+  if (idxReady) return;
+  try { await env.DB.prepare('ALTER TABLE orders ADD COLUMN idem_key TEXT').run(); } catch { /* exists */ }
+  try { await env.DB.prepare('CREATE UNIQUE INDEX IF NOT EXISTS ux_orders_idem ON orders(idem_key) WHERE idem_key IS NOT NULL').run(); } catch { /* exists */ }
+  idxReady = true;
 }
 
 export async function onRequestPost(ctx) {
@@ -43,7 +51,12 @@ export async function onRequestPost(ctx) {
   const hasLoc = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng);
   const addrType = b.address_type === 'work' ? 'work' : (b.address_type === 'home' ? 'home' : null);
   const delWindow = clean(b.delivery_window, 40) || null;
+  const recipientName = clean(b.recipient_name, 100), altPhone = b.alt_phone === undefined || b.alt_phone === '' ? '' : normPhone(b.alt_phone), deliveryNote = clean(b.delivery_note, 200);
   const items = Array.isArray(b.items) ? b.items.slice(0, 50) : [];
+  if (altPhone && !/^01\d{9}$/.test(altPhone)) return json({ error: 'invalid_alt_phone' }, 400);
+  try { await env.DB.prepare('ALTER TABLE orders ADD COLUMN recipient_name TEXT').run(); } catch { /* exists */ }
+  try { await env.DB.prepare('ALTER TABLE orders ADD COLUMN alt_phone TEXT').run(); } catch { /* exists */ }
+  try { await env.DB.prepare('ALTER TABLE orders ADD COLUMN delivery_note TEXT').run(); } catch { /* exists */ }
 
   // honeypot + too-fast submit: look like success, store nothing
   const fakeCode = 'P-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + String(Math.floor(1000 + Math.random() * 9000));
@@ -76,10 +89,13 @@ export async function onRequestPost(ctx) {
     await sweepHolds(env);
     // coupons are for signed-in customers only (checked before anything else is priced)
     if (coupon && !soc && !((request.headers.get('Authorization') || '').length > 20 && await authRole(request, env).catch(() => null))) { const afc = await affByCode(env, coupon); if (!afc) return json({ error: 'coupon', reason: 'login_required' }, 400); }
+    const OFFERS = await loadOffers(env.DB);
     let subtotal = 0, cardOnly = false;
     const lines = [];
     for (const it of items) {
-      const qty = Math.max(1, Math.min(20, Number(it.qty) || 1));
+      const qn = Number(it.qty);
+      if (!Number.isInteger(qn) || qn < 1 || qn > 20) return json({ error: 'invalid_quantity' }, 400);
+      const qty = qn;
       const p = await env.DB.prepare("SELECT id,code,name,price,stock,vendor,tags FROM products WHERE id=? AND active=1 AND status='live'").bind(Number(it.product_id)).first();
       if (!p) return json({ error: 'unknown product ' + it.product_id }, 400);
       if (/card-only/i.test(String(p.tags || ''))) cardOnly = true;
@@ -90,15 +106,16 @@ export async function onRequestPost(ctx) {
       if (it.variant_id != null && it.variant_id !== '') {
         const v = await env.DB.prepare('SELECT id,color,size,price_override,stock,active FROM product_variants WHERE id=? AND product_id=?').bind(Number(it.variant_id), p.id).first();
         if (!v || !v.active) return json({ error: 'unknown variant' }, 400);
-        if (v.stock != null) { const vheld = await heldQty(env, p.id, v.id); const vleft = v.stock - vheld - lines.filter((l) => l.variant_id === v.id).reduce((t, l) => t + l.qty, 0); if (vleft < qty) return json({ error: 'out_of_stock', product: p.name, color: v.color, size: v.size, left: Math.max(0, vleft) }, 400); }
+        if (v.stock != null) { const vleft = Number(v.stock) - lines.filter((l) => l.variant_id === v.id).reduce((t, l) => t + l.qty, 0); if (vleft < qty) return json({ error: 'out_of_stock', product: p.name, color: v.color, size: v.size, left: Math.max(0, vleft) }, 400); }
         variantId = v.id; vColor = v.color; vSize = v.size;
         if (v.price_override != null) price = v.price_override;
       }
+      // a live offer is the price the customer was shown; variant overrides stay authoritative
+      if (variantId == null) { const off = offerFor(OFFERS, p); if (off) price = off.price; }
       // product-level stock (no variant): refuse sold-out items and quantities above what is left
       if (variantId == null && p.stock != null) {
-        // stock is deducted when an order ships, so open orders (new / confirmed) are counted as reserved
-        const held = await heldQty(env, p.id, null);
-        const left = Number(p.stock) - held - lines.filter((l) => l.product_id === p.id && l.variant_id == null).reduce((t, l) => t + l.qty, 0);
+        // confirmed COD / paid online demand is already reflected in held availability; a new COD is checked at confirmation
+        const left = Number(p.stock) - lines.filter((l) => l.product_id === p.id && l.variant_id == null).reduce((t, l) => t + l.qty, 0);
         if (left < qty) return json({ error: 'out_of_stock', product: p.name, left: Math.max(0, left) }, 400);
       }
       if (!(price > 0)) return json({ error: 'price_unavailable', product: p.name }, 400); // never orderable without a real price
@@ -106,11 +123,15 @@ export async function onRequestPost(ctx) {
       lines.push({ product_id: p.id, code: p.code || '', name: p.name, size: vSize, color: vColor, variant_id: variantId, qty, price, vendor: p.vendor || null });
     }
 
-    // reviewer demo account: a complete synthetic checkout that is never stored, never touches stock and never reaches fulfilment
-    if (soc && soc.provider === 'demo') {
-      return json({ ok: true, demo: true, code: 'DEMO-' + String(Math.floor(1000 + Math.random() * 9000)), total: subtotal + fee, shipping_fee: fee, discount: 0, payment: { method: 'cod' } }, 201);
-    }
 
+    // idempotency key: the same submit (double tap, retry, replay) always returns the same single order
+    const idem = /^[A-Za-z0-9_-]{16,64}$/.test(String(b.idem || '')) ? String(b.idem) : '';
+    const dupOf = async (ro) => json({ ok: true, code: ro.code, track_token: await tokOf(env, ro.id).catch(() => ''), total: ro.total, shipping_fee: ro.shipping_fee, discount: ro.discount, duplicate: true, payment: ro.payment_method === 'instapay' ? { method: 'instapay', status: ro.payment_status, amount: ro.total, reference: ro.code } : (ro.payment_method === 'xpay' ? { method: 'xpay', status: ro.payment_status, amount: ro.total } : { method: 'cod' }) }, 200);
+    if (idem) {
+      await ensureIdem(env);
+      const ro = await env.DB.prepare('SELECT id, code, total, shipping_fee, discount, payment_method, payment_status FROM orders WHERE idem_key=?').bind(idem).first();
+      if (ro) return dupOf(ro);
+    }
     // duplicate guard: double-tap / refresh re-submit returns the original order instead of a copy
     {
       const { results: recent } = await env.DB.prepare(
@@ -130,13 +151,12 @@ export async function onRequestPost(ctx) {
     const ip = clientIp(request);
     // the owner's own test pipeline (valid admin token) is exempt from the per-IP/phone order limits
     const isAdmin = (request.headers.get('Authorization') || '').length > 20 && !!(await authRole(request, env).catch(() => null));
-    // test-preview sessions (owner's private tp key) are exempt too
-    const isTest = isAdmin || (b.tp === TP_KEY);
+    const isTest = isAdmin;
     // many Egyptian users share one carrier IP, so IP alone never blocks: the limit is per phone, and per device (or IP only when no device id is sent, at a higher ceiling)
     const devKey = clean(b.device_id, 60);
     if (!isTest && await tooMany(env, 'order_phone', phone, 3, 600)) return json({ error: 'rate_limited', retry_after: await retryAfter(env, 'order_phone', phone, 600) }, 429);
     if (!isTest && devKey && await tooMany(env, 'order_dev', devKey, 8, 3600)) return json({ error: 'rate_limited', retry_after: await retryAfter(env, 'order_dev', devKey, 3600) }, 429);
-    if (!isTest && !devKey && await tooMany(env, 'order_ip', ip, 30, 3600)) return json({ error: 'rate_limited', retry_after: await retryAfter(env, 'order_ip', ip, 3600) }, 429);
+    if (!isTest && !devKey && await tooMany(env, 'order_ip', ip, 300, 3600)) return json({ error: 'rate_limited', retry_after: await retryAfter(env, 'order_ip', ip, 3600) }, 429);
 
     // the customer record: one row per phone (guests have no password). The admin
     // customers tab reads this, so every buyer shows up there.
@@ -147,8 +167,9 @@ export async function onRequestPost(ctx) {
         custId = ex.id;
         await env.DB.prepare('UPDATE customers SET name=? WHERE id=?').bind(name, custId).run();
       } else {
-        const rr = await env.DB.prepare('INSERT INTO customers (phone, name) VALUES (?,?)').bind(phone, name).run();
-        custId = rr.meta.last_row_id;
+        await env.DB.prepare('INSERT OR IGNORE INTO customers (phone, name) VALUES (?,?)').bind(phone, name).run();
+        const c2 = await env.DB.prepare('SELECT id FROM customers WHERE phone=?').bind(phone).first();
+        custId = c2.id;
       }
     }
 
@@ -221,28 +242,35 @@ export async function onRequestPost(ctx) {
     // card-only products can never be ordered as cash on delivery or while card payment is switched off
     if (cardOnly && payMethod !== 'xpay') return json({ error: 'card_only_unavailable' }, 409);
 
-    // The order and its items are written in one transaction, and the availability check is the
-    // INSERT's own WHERE clause: stock minus what the other open orders hold must still cover every
-    // line at the instant of the write. Two shoppers tapping "order" on the last unit can no longer
-    // both win; the loser gets the same out_of_stock answer the read above would have given it.
+    // The order and its items go in one transaction, and the availability check is the INSERT's own
+    // WHERE clause: at the instant of the write, stock minus what the other open orders hold must
+    // still cover every line. Two shoppers tapping "order" on the last unit cannot both win, and the
+    // loser gets the same out_of_stock answer the read above would have given it.
     const fit = stockFitWhere(demandOf(lines));
     const write = [
       env.DB.prepare(
-        `INSERT INTO orders (code,customer_name,phone,governorate,address,notes,subtotal,shipping_fee,discount,coupon,total,lat,lng,address_type,delivery_window,customer_id,address_id,payment_method,payment_status,device_id,flag)
-         SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${fit.sql}`
-      ).bind(code, name, phone, gov, addr, notes, subtotal, fee, discount, coupon || null, total, hasLoc ? lat : null, hasLoc ? lng : null, addrType, delWindow, custId, null, payMethod, payStatus, dev || null, flagTxt, ...fit.binds),
+        `INSERT INTO orders (code,customer_name,phone,governorate,address,notes,subtotal,shipping_fee,discount,coupon,total,lat,lng,address_type,delivery_window,customer_id,address_id,payment_method,payment_status,device_id,flag,recipient_name,alt_phone,delivery_note,idem_key)
+         SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${fit.sql}`
+      ).bind(code, name, phone, gov, addr, notes, subtotal, fee, discount, coupon || null, total, hasLoc ? lat : null, hasLoc ? lng : null, addrType, delWindow, custId, null, payMethod, payStatus, dev || null, flagTxt, recipientName || null, altPhone || null, deliveryNote || null, idem || null, ...fit.binds),
     ];
     for (const l of lines) {
-      write.push(env.DB.prepare('INSERT INTO order_items (order_id,product_id,code,name,size,color,variant_id,qty,price) SELECT id,?,?,?,?,?,?,?,? FROM orders WHERE code=?')
+      // the row this batch just inserted: newest id for this code, so a reused code can never
+      // attach someone else's items
+      write.push(env.DB.prepare('INSERT INTO order_items (order_id,product_id,code,name,size,color,variant_id,qty,price) SELECT id,?,?,?,?,?,?,?,? FROM orders WHERE id=(SELECT MAX(id) FROM orders WHERE code=?)')
         .bind(l.product_id, l.code, l.name, l.size, l.color, l.variant_id, l.qty, l.price, code));
     }
-    const written = await env.DB.batch(write);
-    const oid = written && written[0] && written[0].meta && written[0].meta.changes === 1 ? written[0].meta.last_row_id : null;
-    if (!oid) {
+    let r;
+    try { r = await env.DB.batch(write); } catch (e) {
+      // the unique index on idem_key stays the last line of defence against a double submit
+      if (idem && /UNIQUE|constraint/i.test(String(e && e.message))) { const ro = await env.DB.prepare('SELECT id, code, total, shipping_fee, discount, payment_method, payment_status FROM orders WHERE idem_key=?').bind(idem).first(); if (ro) return dupOf(ro); }
+      throw e;
+    }
+    if (!r || !r[0] || !r[0].meta || r[0].meta.changes !== 1) {
       // another order took the stock between the read above and this write: name the line that lost
       return json({ error: 'out_of_stock', ...(await stockShortfall(env, lines)) }, 400);
     }
     if (guard.flag) ctx.waitUntil(logActivity(env, 'النظام', '', 'zone', 'flagged', code, `طلب ${code} اتعلّم للمراجعة (${guard.flag})`));
+    const oid = r[0].meta.last_row_id;
     const trackToken = await tokOf(env, oid).catch(() => '');
     if (soc) { try { await ensureOrderCol(env); await env.DB.prepare('UPDATE orders SET social_user_id=? WHERE id=?').bind(soc.id, oid).run(); } catch {} }
     {

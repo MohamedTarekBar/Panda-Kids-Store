@@ -9,7 +9,7 @@
 //
 // The term is evaluated by SQLite at the moment of the INSERT, inside the same transaction,
 // which is what makes two simultaneous orders for the last unit resolve to one order.
-import { HOLD_SQL, heldQty } from './_hold.js';
+import { HOLD_SQL } from './_hold.js';
 
 /** Total demand per (product, variant): two lines of the same variant have to fit together. */
 export function demandOf(lines) {
@@ -46,17 +46,16 @@ export function stockFitWhere(demand) {
 /** Which line lost the race, for the customer-facing out_of_stock message (same shape as the read above). */
 export async function stockShortfall(env, lines) {
   for (const l of lines || []) {
-    if (l.variant_id == null) {
-      const p = await env.DB.prepare('SELECT stock FROM products WHERE id=?').bind(l.product_id).first();
-      if (!p || p.stock == null) continue;
-      const left = Number(p.stock) - await heldQty(env, l.product_id, null);
-      if (left < l.qty) return { product: l.name, left: Math.max(0, left) };
-    } else {
-      const v = await env.DB.prepare('SELECT stock FROM product_variants WHERE id=?').bind(l.variant_id).first();
-      if (!v || v.stock == null) continue;
-      const left = Number(v.stock) - await heldQty(env, l.product_id, l.variant_id);
-      if (left < l.qty) return { product: l.name, color: l.color, size: l.size, left: Math.max(0, left) };
-    }
+    const vid = l.variant_id == null ? null : Number(l.variant_id);
+    const row = vid == null
+      ? await env.DB.prepare('SELECT stock FROM products WHERE id=?').bind(l.product_id).first()
+      : await env.DB.prepare('SELECT stock FROM product_variants WHERE id=?').bind(vid).first();
+    if (!row || row.stock == null) continue;
+    const held = await env.DB.prepare(`SELECT COALESCE(SUM(oi.qty),0) AS n FROM order_items oi JOIN orders o ON o.id=oi.order_id
+      WHERE oi.product_id=? AND ${vid == null ? 'oi.variant_id IS NULL' : 'oi.variant_id=?'} AND ${HOLD_SQL}`)
+      .bind(...(vid == null ? [l.product_id] : [l.product_id, vid])).first();
+    const left = Number(row.stock) - (Number(held && held.n) || 0);
+    if (left < l.qty) return vid == null ? { product: l.name, left: Math.max(0, left) } : { product: l.name, color: l.color, size: l.size, left: Math.max(0, left) };
   }
   return { product: (lines && lines[0] && lines[0].name) || '' };
 }

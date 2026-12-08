@@ -3,45 +3,52 @@
 @@ -13,6 +13,7 @@
  import { logActivity } from './_audit.js';
  import { ensureAddr, saveAddress } from './_addr.js';
- import { heldQty, sweepHolds } from './_hold.js';
+ import { sweepHolds } from './_hold.js';
 +import { demandOf, stockFitWhere, stockShortfall } from './_stockfit.js';
  import { loadRules, evalRules, buildCtx, onlineTypes, pinMismatch } from './_payrules.js';
  import { authSoc, loginRequired, ensureOrderCol, isLegacyApp } from './auth/_soc.js';
  import { affByCode, cookieRef, recordAffOrder } from './_aff.js';
-@@ -220,11 +221,28 @@
+@@ -241,12 +242,35 @@
      // card-only products can never be ordered as cash on delivery or while card payment is switched off
      if (cardOnly && payMethod !== 'xpay') return json({ error: 'card_only_unavailable' }, 409);
  
--    const r = await env.DB.prepare(
--      'INSERT INTO orders (code,customer_name,phone,governorate,address,notes,subtotal,shipping_fee,discount,coupon,total,lat,lng,address_type,delivery_window,customer_id,address_id,payment_method,payment_status,device_id,flag) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
--    ).bind(code, name, phone, gov, addr, notes, subtotal, fee, discount, coupon || null, total, hasLoc ? lat : null, hasLoc ? lng : null, addrType, delWindow, custId, null, payMethod, payStatus, dev || null, flagTxt).run();
-+    // The order and its items are written in one transaction, and the availability check is the
-+    // INSERT's own WHERE clause: stock minus what the other open orders hold must still cover every
-+    // line at the instant of the write. Two shoppers tapping "order" on the last unit can no longer
-+    // both win; the loser gets the same out_of_stock answer the read above would have given it.
++    // The order and its items go in one transaction, and the availability check is the INSERT's own
++    // WHERE clause: at the instant of the write, stock minus what the other open orders hold must
++    // still cover every line. Two shoppers tapping "order" on the last unit cannot both win, and the
++    // loser gets the same out_of_stock answer the read above would have given it.
 +    const fit = stockFitWhere(demandOf(lines));
 +    const write = [
 +      env.DB.prepare(
-+        `INSERT INTO orders (code,customer_name,phone,governorate,address,notes,subtotal,shipping_fee,discount,coupon,total,lat,lng,address_type,delivery_window,customer_id,address_id,payment_method,payment_status,device_id,flag)
-+         SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${fit.sql}`
-+      ).bind(code, name, phone, gov, addr, notes, subtotal, fee, discount, coupon || null, total, hasLoc ? lat : null, hasLoc ? lng : null, addrType, delWindow, custId, null, payMethod, payStatus, dev || null, flagTxt, ...fit.binds),
++        `INSERT INTO orders (code,customer_name,phone,governorate,address,notes,subtotal,shipping_fee,discount,coupon,total,lat,lng,address_type,delivery_window,customer_id,address_id,payment_method,payment_status,device_id,flag,recipient_name,alt_phone,delivery_note,idem_key)
++         SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${fit.sql}`
++      ).bind(code, name, phone, gov, addr, notes, subtotal, fee, discount, coupon || null, total, hasLoc ? lat : null, hasLoc ? lng : null, addrType, delWindow, custId, null, payMethod, payStatus, dev || null, flagTxt, recipientName || null, altPhone || null, deliveryNote || null, idem || null, ...fit.binds),
 +    ];
 +    for (const l of lines) {
-+      write.push(env.DB.prepare('INSERT INTO order_items (order_id,product_id,code,name,size,color,variant_id,qty,price) SELECT id,?,?,?,?,?,?,?,? FROM orders WHERE code=?')
++      // the row this batch just inserted: newest id for this code, so a reused code can never
++      // attach someone else's items
++      write.push(env.DB.prepare('INSERT INTO order_items (order_id,product_id,code,name,size,color,variant_id,qty,price) SELECT id,?,?,?,?,?,?,?,? FROM orders WHERE id=(SELECT MAX(id) FROM orders WHERE code=?)')
 +        .bind(l.product_id, l.code, l.name, l.size, l.color, l.variant_id, l.qty, l.price, code));
 +    }
-+    const written = await env.DB.batch(write);
-+    const oid = written && written[0] && written[0].meta && written[0].meta.changes === 1 ? written[0].meta.last_row_id : null;
-+    if (!oid) {
+     let r;
+-    try { r = await env.DB.prepare(
+-      'INSERT INTO orders (code,customer_name,phone,governorate,address,notes,subtotal,shipping_fee,discount,coupon,total,lat,lng,address_type,delivery_window,customer_id,address_id,payment_method,payment_status,device_id,flag,recipient_name,alt_phone,delivery_note,idem_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+-    ).bind(code, name, phone, gov, addr, notes, subtotal, fee, discount, coupon || null, total, hasLoc ? lat : null, hasLoc ? lng : null, addrType, delWindow, custId, null, payMethod, payStatus, dev || null, flagTxt, recipientName || null, altPhone || null, deliveryNote || null, idem || null).run(); } catch (e) { if (idem && /UNIQUE|constraint/i.test(String(e && e.message))) { const ro = await env.DB.prepare('SELECT id, code, total, shipping_fee, discount, payment_method, payment_status FROM orders WHERE idem_key=?').bind(idem).first(); if (ro) return dupOf(ro); } throw e; }
++    try { r = await env.DB.batch(write); } catch (e) {
++      // the unique index on idem_key stays the last line of defence against a double submit
++      if (idem && /UNIQUE|constraint/i.test(String(e && e.message))) { const ro = await env.DB.prepare('SELECT id, code, total, shipping_fee, discount, payment_method, payment_status FROM orders WHERE idem_key=?').bind(idem).first(); if (ro) return dupOf(ro); }
++      throw e;
++    }
++    if (!r || !r[0] || !r[0].meta || r[0].meta.changes !== 1) {
 +      // another order took the stock between the read above and this write: name the line that lost
 +      return json({ error: 'out_of_stock', ...(await stockShortfall(env, lines)) }, 400);
 +    }
      if (guard.flag) ctx.waitUntil(logActivity(env, 'النظام', '', 'zone', 'flagged', code, `طلب ${code} اتعلّم للمراجعة (${guard.flag})`));
 -    const oid = r.meta.last_row_id;
++    const oid = r[0].meta.last_row_id;
      const trackToken = await tokOf(env, oid).catch(() => '');
      if (soc) { try { await ensureOrderCol(env); await env.DB.prepare('UPDATE orders SET social_user_id=? WHERE id=?').bind(soc.id, oid).run(); } catch {} }
      {
-@@ -235,10 +253,6 @@
+@@ -257,10 +281,6 @@
      if (shippingPending) { try { await ensureShipPending(env); await env.DB.prepare('UPDATE orders SET shipping_pending=1 WHERE id=?').bind(oid).run(); } catch {} }
      // remember this delivery address on the customer's profile (deduplicated); never blocks the order
      try { await ensureAddr(env); const aid = await saveAddress(env, custId, { gov, addr, type: addrType, lat: hasLoc ? lat : null, lng: hasLoc ? lng : null, win: delWindow }); if (aid) await env.DB.prepare('UPDATE orders SET address_id=? WHERE id=?').bind(aid, oid).run(); } catch { /* ignore */ }
@@ -94,7 +101,7 @@
    return { done: true, short };
 --- a/functions/api/_stockfit.js
 +++ b/functions/api/_stockfit.js
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,61 @@
 +// The availability check as one SQL term, shared by the order endpoint and the race test.
 +//
 +// Stock is deducted when an order ships (or when an online payment is paid), so every open
@@ -106,7 +113,7 @@
 +//
 +// The term is evaluated by SQLite at the moment of the INSERT, inside the same transaction,
 +// which is what makes two simultaneous orders for the last unit resolve to one order.
-+import { HOLD_SQL, heldQty } from './_hold.js';
++import { HOLD_SQL } from './_hold.js';
 +
 +/** Total demand per (product, variant): two lines of the same variant have to fit together. */
 +export function demandOf(lines) {
@@ -143,17 +150,16 @@
 +/** Which line lost the race, for the customer-facing out_of_stock message (same shape as the read above). */
 +export async function stockShortfall(env, lines) {
 +  for (const l of lines || []) {
-+    if (l.variant_id == null) {
-+      const p = await env.DB.prepare('SELECT stock FROM products WHERE id=?').bind(l.product_id).first();
-+      if (!p || p.stock == null) continue;
-+      const left = Number(p.stock) - await heldQty(env, l.product_id, null);
-+      if (left < l.qty) return { product: l.name, left: Math.max(0, left) };
-+    } else {
-+      const v = await env.DB.prepare('SELECT stock FROM product_variants WHERE id=?').bind(l.variant_id).first();
-+      if (!v || v.stock == null) continue;
-+      const left = Number(v.stock) - await heldQty(env, l.product_id, l.variant_id);
-+      if (left < l.qty) return { product: l.name, color: l.color, size: l.size, left: Math.max(0, left) };
-+    }
++    const vid = l.variant_id == null ? null : Number(l.variant_id);
++    const row = vid == null
++      ? await env.DB.prepare('SELECT stock FROM products WHERE id=?').bind(l.product_id).first()
++      : await env.DB.prepare('SELECT stock FROM product_variants WHERE id=?').bind(vid).first();
++    if (!row || row.stock == null) continue;
++    const held = await env.DB.prepare(`SELECT COALESCE(SUM(oi.qty),0) AS n FROM order_items oi JOIN orders o ON o.id=oi.order_id
++      WHERE oi.product_id=? AND ${vid == null ? 'oi.variant_id IS NULL' : 'oi.variant_id=?'} AND ${HOLD_SQL}`)
++      .bind(...(vid == null ? [l.product_id] : [l.product_id, vid])).first();
++    const left = Number(row.stock) - (Number(held && held.n) || 0);
++    if (left < l.qty) return vid == null ? { product: l.name, left: Math.max(0, left) } : { product: l.name, color: l.color, size: l.size, left: Math.max(0, left) };
 +  }
 +  return { product: (lines && lines[0] && lines[0].name) || '' };
 +}

@@ -62,11 +62,16 @@ git apply -p1 /path/to/stock-fix.patch
 
 or copy the three files over their counterparts (`_stockfit.js` is new).
 
-**Caveat:** this patch was generated against the read-only snapshot of the site, and the deployed
-code is newer in some areas (suppliers, purchase orders, Bosta). If `git apply` rejects
-`orders.js`, send the deployed `functions/api/orders.js` and I will re-cut the patch against it.
-The change to that file is one contiguous block: the `INSERT INTO orders` plus the `order_items`
-loop.
+**Base:** this patch is cut against the production `functions/api/orders.js` of 9 December, the one
+with the 25-column INSERT (`recipient_name`, `alt_phone`, `delivery_note`, `idem_key`) and the
+unique `idem_key` index. Their duplicate-key fallback is kept exactly: the unique index is still the
+last line of defence, it now throws inside the batch and the same lookup returns the original order.
+Nothing else in the file was restructured: the change is the INSERT plus the `order_items` loop, both
+moved into one `env.DB.batch()`.
+
+One deliberate difference from the current pre-check, which does not subtract holds: the atomic
+check counts what the other open orders hold, using `HOLD_SQL` from `_hold.js`. Without that, two
+simultaneous orders would each look at raw stock and both pass, which is the race being fixed.
 
 ## After deploying: the live check the owner can run
 
