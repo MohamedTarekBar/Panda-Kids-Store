@@ -1,0 +1,159 @@
+--- a/functions/api/orders.js
++++ b/functions/api/orders.js
+@@ -13,6 +13,7 @@
+ import { logActivity } from './_audit.js';
+ import { ensureAddr, saveAddress } from './_addr.js';
+ import { heldQty, sweepHolds } from './_hold.js';
++import { demandOf, stockFitWhere, stockShortfall } from './_stockfit.js';
+ import { loadRules, evalRules, buildCtx, onlineTypes, pinMismatch } from './_payrules.js';
+ import { authSoc, loginRequired, ensureOrderCol, isLegacyApp } from './auth/_soc.js';
+ import { affByCode, cookieRef, recordAffOrder } from './_aff.js';
+@@ -220,11 +221,28 @@
+     // card-only products can never be ordered as cash on delivery or while card payment is switched off
+     if (cardOnly && payMethod !== 'xpay') return json({ error: 'card_only_unavailable' }, 409);
+ 
+-    const r = await env.DB.prepare(
+-      'INSERT INTO orders (code,customer_name,phone,governorate,address,notes,subtotal,shipping_fee,discount,coupon,total,lat,lng,address_type,delivery_window,customer_id,address_id,payment_method,payment_status,device_id,flag) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+-    ).bind(code, name, phone, gov, addr, notes, subtotal, fee, discount, coupon || null, total, hasLoc ? lat : null, hasLoc ? lng : null, addrType, delWindow, custId, null, payMethod, payStatus, dev || null, flagTxt).run();
++    // The order and its items are written in one transaction, and the availability check is the
++    // INSERT's own WHERE clause: stock minus what the other open orders hold must still cover every
++    // line at the instant of the write. Two shoppers tapping "order" on the last unit can no longer
++    // both win; the loser gets the same out_of_stock answer the read above would have given it.
++    const fit = stockFitWhere(demandOf(lines));
++    const write = [
++      env.DB.prepare(
++        `INSERT INTO orders (code,customer_name,phone,governorate,address,notes,subtotal,shipping_fee,discount,coupon,total,lat,lng,address_type,delivery_window,customer_id,address_id,payment_method,payment_status,device_id,flag)
++         SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${fit.sql}`
++      ).bind(code, name, phone, gov, addr, notes, subtotal, fee, discount, coupon || null, total, hasLoc ? lat : null, hasLoc ? lng : null, addrType, delWindow, custId, null, payMethod, payStatus, dev || null, flagTxt, ...fit.binds),
++    ];
++    for (const l of lines) {
++      write.push(env.DB.prepare('INSERT INTO order_items (order_id,product_id,code,name,size,color,variant_id,qty,price) SELECT id,?,?,?,?,?,?,?,? FROM orders WHERE code=?')
++        .bind(l.product_id, l.code, l.name, l.size, l.color, l.variant_id, l.qty, l.price, code));
++    }
++    const written = await env.DB.batch(write);
++    const oid = written && written[0] && written[0].meta && written[0].meta.changes === 1 ? written[0].meta.last_row_id : null;
++    if (!oid) {
++      // another order took the stock between the read above and this write: name the line that lost
++      return json({ error: 'out_of_stock', ...(await stockShortfall(env, lines)) }, 400);
++    }
+     if (guard.flag) ctx.waitUntil(logActivity(env, 'النظام', '', 'zone', 'flagged', code, `طلب ${code} اتعلّم للمراجعة (${guard.flag})`));
+-    const oid = r.meta.last_row_id;
+     const trackToken = await tokOf(env, oid).catch(() => '');
+     if (soc) { try { await ensureOrderCol(env); await env.DB.prepare('UPDATE orders SET social_user_id=? WHERE id=?').bind(soc.id, oid).run(); } catch {} }
+     {
+@@ -235,10 +253,6 @@
+     if (shippingPending) { try { await ensureShipPending(env); await env.DB.prepare('UPDATE orders SET shipping_pending=1 WHERE id=?').bind(oid).run(); } catch {} }
+     // remember this delivery address on the customer's profile (deduplicated); never blocks the order
+     try { await ensureAddr(env); const aid = await saveAddress(env, custId, { gov, addr, type: addrType, lat: hasLoc ? lat : null, lng: hasLoc ? lng : null, win: delWindow }); if (aid) await env.DB.prepare('UPDATE orders SET address_id=? WHERE id=?').bind(aid, oid).run(); } catch { /* ignore */ }
+-    for (const l of lines) {
+-      await env.DB.prepare('INSERT INTO order_items (order_id,product_id,code,name,size,color,variant_id,qty,price) VALUES (?,?,?,?,?,?,?,?,?)')
+-        .bind(oid, l.product_id, l.code, l.name, l.size, l.color, l.variant_id, l.qty, l.price).run();
+-    }
+     // split the order into per-vendor sub-orders: each vendor with items in this order
+     // gets one row they can accept / prepare; Panda Kids Store's own items (no vendor) get none
+     try {
+--- a/functions/api/_stock.js
++++ b/functions/api/_stock.js
+@@ -34,21 +34,30 @@
+   const claim = await env.DB.prepare('UPDATE orders SET stock_deducted=1 WHERE id=? AND COALESCE(stock_deducted,0)=0').bind(oid).run();
+   if (!claim.meta || !claim.meta.changes) return { done: false };
+   const { results: items } = await env.DB.prepare('SELECT product_id, variant_id, qty FROM order_items WHERE order_id=?').bind(oid).all();
+-  const lines = []; let short = false;
++  const lines = []; let short = false, missing = 0;
+   for (const it of items || []) {
+     if (it.product_id == null) continue;
+     const tbl = it.variant_id != null ? 'product_variants' : 'products', id = it.variant_id != null ? it.variant_id : it.product_id;
+-    const row = await env.DB.prepare(`SELECT stock FROM ${tbl} WHERE id=?`).bind(id).first();
+-    if (!row || row.stock == null) continue; // untracked stock
+-    const take = Math.min(Number(row.stock), Number(it.qty));
+-    await env.DB.prepare(`UPDATE ${tbl} SET stock = MAX(stock - ?, 0) WHERE id=? AND stock IS NOT NULL`).bind(take, id).run();
+-    if (take < it.qty) short = true;
++    // Take the whole quantity only if it is really there. No clamping: a shortage is taken
++    // exactly down to what is left and flagged, so the owner sees real numbers, never a
++    // silent 0 that hides how much was oversold.
++    const want = Number(it.qty);
++    const full = await env.DB.prepare(`UPDATE ${tbl} SET stock = stock - ? WHERE id=? AND stock IS NOT NULL AND stock >= ?`).bind(want, id, want).run();
++    let take = want;
++    if (!full.meta || full.meta.changes !== 1) {
++      const row = await env.DB.prepare(`SELECT stock FROM ${tbl} WHERE id=?`).bind(id).first();
++      if (!row || row.stock == null) continue; // untracked stock
++      take = Math.max(0, Number(row.stock) || 0);
++      if (take > 0) await env.DB.prepare(`UPDATE ${tbl} SET stock = stock - ? WHERE id=? AND stock IS NOT NULL AND stock >= ?`).bind(take, id, take).run();
++      short = true;
++      missing += want - take;
++    }
+     lines.push({ p: it.product_id, v: it.variant_id, n: take });
+     await movement(env, it.product_id, -take, 'paid_or_shipped', oid, it.variant_id != null ? 'v#' + it.variant_id : '', by);
+   }
+   await env.DB.prepare('UPDATE orders SET stock_lines=? WHERE id=?').bind(JSON.stringify(lines), oid).run();
+   if (short) {
+-    const msg = 'مراجعة عاجلة: المخزون لا يكفي لهذا الطلب بعد الدفع/الشحن';
++    const msg = 'مراجعة عاجلة: المخزون لا يكفي لهذا الطلب بعد الدفع/الشحن (ناقص ' + missing + ')';
+     try { await env.DB.prepare('UPDATE orders SET flag=? WHERE id=?').bind(msg, oid).run(); await env.DB.prepare("INSERT INTO order_events (order_id, kind, value, by) VALUES (?,'stock_short',?,?)").bind(oid, msg, by).run(); await tg(env, '⚠️ ' + msg + ' (طلب #' + oid + ')'); } catch { /* ignore */ }
+   }
+   return { done: true, short };
+--- a/functions/api/_stockfit.js
++++ b/functions/api/_stockfit.js
+@@ -0,0 +1,62 @@
++// The availability check as one SQL term, shared by the order endpoint and the race test.
++//
++// Stock is deducted when an order ships (or when an online payment is paid), so every open
++// order HOLDS its quantity: that rule is HOLD_SQL in _hold.js, including the payment window
++// (card 30 min, Fawry until its deadline). A line fits only when
++//
++//   stock IS NULL                                                  (untracked: never blocks)
++//   OR stock - (what every other open order holds) >= qty           (tracked)
++//
++// The term is evaluated by SQLite at the moment of the INSERT, inside the same transaction,
++// which is what makes two simultaneous orders for the last unit resolve to one order.
++import { HOLD_SQL, heldQty } from './_hold.js';
++
++/** Total demand per (product, variant): two lines of the same variant have to fit together. */
++export function demandOf(lines) {
++  const map = new Map();
++  for (const l of lines || []) {
++    const pid = Number(l.product_id ?? l.productId);
++    const vid = l.variant_id ?? l.variantId ?? null;
++    const qty = Number(l.qty) || 0;
++    if (!pid || qty <= 0) continue;
++    const k = pid + ':' + (vid == null ? '' : vid);
++    const d = map.get(k) || { pid, vid: vid == null ? null : Number(vid), qty: 0 };
++    d.qty += qty;
++    map.set(k, d);
++  }
++  return [...map.values()];
++}
++
++/** `WHERE` clause (and its binds) that is true only when every demand line still fits. */
++export function stockFitWhere(demand) {
++  const terms = (demand || []).map((d) => {
++    const stockSel = d.vid == null
++      ? '(SELECT stock FROM products WHERE id=?)'
++      : '(SELECT stock FROM product_variants WHERE id=?)';
++    const stockId = d.vid == null ? d.pid : d.vid;
++    const holdSel = `(SELECT COALESCE(SUM(oi.qty),0) FROM order_items oi JOIN orders o ON o.id=oi.order_id
++      WHERE oi.product_id=? AND ${d.vid == null ? 'oi.variant_id IS NULL' : 'oi.variant_id=?'} AND ${HOLD_SQL})`;
++    // stockSel appears twice, so its id is bound twice
++    const binds = d.vid == null ? [stockId, stockId, d.pid] : [stockId, stockId, d.pid, d.vid];
++    return { sql: `(${stockSel} IS NULL OR ${stockSel} - ${holdSel} >= ?)`, binds: [...binds, d.qty] };
++  });
++  return { sql: terms.length ? terms.map((t) => t.sql).join(' AND ') : '1', binds: terms.flatMap((t) => t.binds) };
++}
++
++/** Which line lost the race, for the customer-facing out_of_stock message (same shape as the read above). */
++export async function stockShortfall(env, lines) {
++  for (const l of lines || []) {
++    if (l.variant_id == null) {
++      const p = await env.DB.prepare('SELECT stock FROM products WHERE id=?').bind(l.product_id).first();
++      if (!p || p.stock == null) continue;
++      const left = Number(p.stock) - await heldQty(env, l.product_id, null);
++      if (left < l.qty) return { product: l.name, left: Math.max(0, left) };
++    } else {
++      const v = await env.DB.prepare('SELECT stock FROM product_variants WHERE id=?').bind(l.variant_id).first();
++      if (!v || v.stock == null) continue;
++      const left = Number(v.stock) - await heldQty(env, l.product_id, l.variant_id);
++      if (left < l.qty) return { product: l.name, color: l.color, size: l.size, left: Math.max(0, left) };
++    }
++  }
++  return { product: (lines && lines[0] && lines[0].name) || '' };
++}
