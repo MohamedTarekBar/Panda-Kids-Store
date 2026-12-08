@@ -1,0 +1,652 @@
+--- a/functions/api/_perms.js
++++ b/functions/api/_perms.js
+@@ -0,0 +1,150 @@
++// Staff roles and permissions.
++//
++// Today the panel has four fixed roles (owner / products / orders / vendor) and each endpoint asks
++// for a whole area: can(a,'orders'), can(a,'products'). That cannot express "this employee handles
++// shipping but must not touch prices". This file adds named roles with per-action permissions, and
++// keeps today's behaviour exactly as it is for any role that has no permissions recorded yet.
++//
++// Rules, in order:
++//   1. owner always passes.
++//   2. a role with rows in role_permissions is judged only by those rows.
++//   3. a role with no rows falls back to the old area check, so nothing changes on day one.
++import { can } from './_util.js';
++
++/** Every permission the panel knows, with the Arabic label the roles screen shows. */
++export const MODULES = [
++  { key: 'orders', ar: 'الطلبات', actions: [['view', 'عرض الطلبات'], ['edit', 'تعديل الطلبات'], ['status', 'تغيير حالة الطلب'], ['cancel', 'إلغاء طلب'], ['delete', 'حذف طلب'], ['export', 'تصدير الطلبات']] },
++  { key: 'products', ar: 'المنتجات', actions: [['view', 'عرض المنتجات'], ['create', 'إضافة منتج'], ['edit', 'تعديل المنتج'], ['price', 'تعديل الأسعار'], ['stock', 'تعديل المخزون'], ['delete', 'حذف منتج'], ['import', 'استيراد منتجات']] },
++  { key: 'customers', ar: 'العملاء', actions: [['view', 'عرض العملاء'], ['edit', 'تعديل بيانات العميل'], ['delete', 'حذف عميل'], ['export', 'تصدير العملاء']] },
++  { key: 'coupons', ar: 'الكوبونات والتسويق', actions: [['view', 'عرض'], ['edit', 'إنشاء وتعديل']] },
++  { key: 'shipping', ar: 'الشحن والمناطق', actions: [['view', 'عرض'], ['edit', 'تعديل الرسوم والمناطق']] },
++  { key: 'inventory', ar: 'المخزون', actions: [['view', 'عرض'], ['edit', 'تعديل الكميات']] },
++  { key: 'reports', ar: 'التقارير', actions: [['view', 'عرض التقارير'], ['export', 'تصدير CSV']] },
++  { key: 'staff', ar: 'المستخدمون والصلاحيات', actions: [['view', 'عرض'], ['manage', 'إدارة']] },
++  { key: 'settings', ar: 'إعدادات المتجر', actions: [['view', 'عرض'], ['edit', 'تعديل']] },
++];
++
++export const ALL_PERMS = MODULES.flatMap((m) => m.actions.map(([a]) => `${m.key}.${a}`));
++
++/** The four roles that already exist, with the permissions that reproduce today's access. */
++export const BUILTIN = {
++  owner: { ar: 'المالك', perms: ALL_PERMS },
++  orders: {
++    ar: 'طلبات',
++    perms: ['orders.view', 'orders.edit', 'orders.status', 'orders.cancel', 'orders.export', 'customers.view', 'customers.edit', 'customers.export', 'coupons.view', 'shipping.view', 'inventory.view', 'reports.view', 'reports.export'],
++  },
++  products: {
++    ar: 'منتجات',
++    perms: ['products.view', 'products.create', 'products.edit', 'products.price', 'products.stock', 'products.delete', 'products.import', 'inventory.view', 'inventory.edit', 'reports.view'],
++  },
++  vendor: { ar: 'تاجر', perms: ['products.view', 'products.edit', 'products.stock', 'inventory.view'] },
++};
++
++/** perm -> the old area, for roles that have no permissions recorded yet. */
++const AREA = (perm) => {
++  const mod = perm.split('.')[0];
++  if (['orders', 'customers', 'reports'].includes(mod)) return 'orders';
++  if (['products', 'inventory'].includes(mod)) return 'products';
++  return 'settings'; // owner-only today: coupons, shipping, staff, settings
++};
++
++const READY = new WeakSet(); // per environment, so a test with a fresh database really starts fresh
++export async function ensurePerms(env) {
++  if (READY.has(env)) return;
++  try {
++    await env.DB.batch([
++      env.DB.prepare('CREATE TABLE IF NOT EXISTS roles (key TEXT PRIMARY KEY, name_ar TEXT NOT NULL, builtin INTEGER DEFAULT 0, configured INTEGER DEFAULT 0, created_at TEXT DEFAULT (datetime(\'now\')))'),
++      env.DB.prepare('CREATE TABLE IF NOT EXISTS role_permissions (role_key TEXT NOT NULL, perm TEXT NOT NULL, allowed INTEGER DEFAULT 1, PRIMARY KEY (role_key, perm))'),
++      env.DB.prepare('CREATE TABLE IF NOT EXISTS login_history (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, ok INTEGER, ip TEXT, ua TEXT, at TEXT DEFAULT (datetime(\'now\')))'),
++    ]);
++    const seeded = await env.DB.prepare("SELECT value FROM settings WHERE key='perms_seeded'").first();
++    if (!seeded) {
++      const stmts = [];
++      for (const [key, r] of Object.entries(BUILTIN)) {
++        stmts.push(env.DB.prepare('INSERT OR IGNORE INTO roles (key, name_ar, builtin, configured) VALUES (?,?,1,1)').bind(key, r.ar));
++        for (const p of r.perms) stmts.push(env.DB.prepare('INSERT OR IGNORE INTO role_permissions (role_key, perm, allowed) VALUES (?,?,1)').bind(key, p));
++      }
++      stmts.push(env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('perms_seeded','1')"));
++      stmts.push(env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('perm_enforce','0')"));
++      await env.DB.batch(stmts);
++    }
++    READY.add(env);
++  } catch { /* a missing settings table or a locked db must never break a request */ }
++}
++
++const CACHE = new Map();
++const TTL = 60000;
++
++/**
++ * The set of permissions a role has, or null when this role has never been configured.
++ * null means "use today's behaviour", which is what keeps staff working on the first deploy.
++ * A role the owner saved with nothing ticked comes back as an empty set, and that really is nobody.
++ */
++export async function rolePerms(env, role) {
++  const hit = CACHE.get(role);
++  if (hit && Date.now() - hit.at < TTL) return hit.set;
++  let set = null;
++  try {
++    const r = await env.DB.prepare('SELECT configured FROM roles WHERE key=?').bind(role).first();
++    if (r && Number(r.configured)) {
++      const { results } = await env.DB.prepare('SELECT perm, allowed FROM role_permissions WHERE role_key=?').bind(role).all();
++      set = new Set((results || []).filter((x) => Number(x.allowed) !== 0).map((x) => x.perm));
++    }
++  } catch { set = null; }
++  CACHE.set(role, { at: Date.now(), set });
++  return set;
++}
++
++export function clearPermCache() { CACHE.clear(); }
++
++/** The one question every endpoint asks: may this signed-in person do `perm`? */
++export async function can2(env, auth, perm) {
++  if (!auth) return false;
++  if (auth.role === 'owner') return true;
++  await ensurePerms(env);
++  const set = await rolePerms(env, auth.role);
++  if (set === null) return can(auth, AREA(perm));
++  return set.has(perm);
++}
++
++/** Which permission a route needs. No rule means "not covered": the guard lets it through. */
++const ROUTES = [
++  [/^\/api\/admin\/orders(\/|$)/, { GET: 'orders.view', PATCH: 'orders.edit', POST: 'orders.edit', DELETE: 'orders.delete' }],
++  [/^\/api\/admin\/leads(\/|$)/, { GET: 'orders.view', DELETE: 'orders.edit' }],
++  [/^\/api\/admin\/requests(\/|$)/, { GET: 'orders.view', PATCH: 'orders.edit', POST: 'orders.edit' }],
++  [/^\/api\/admin\/tasks(\/|$)/, { GET: 'orders.view', POST: 'orders.edit', PATCH: 'orders.edit', DELETE: 'orders.edit' }],
++  [/^\/api\/admin\/customers(\/|$)/, { GET: 'customers.view', PATCH: 'customers.edit', DELETE: 'customers.delete' }],
++  [/^\/api\/admin\/customer-delete(\/|$)/, { DELETE: 'customers.delete', POST: 'customers.delete' }],
++  [/^\/api\/admin\/products(\/|$)/, { GET: 'products.view', POST: 'products.edit', PATCH: 'products.edit', DELETE: 'products.delete' }],
++  [/^\/api\/admin\/inventory(\/|$)/, { GET: 'inventory.view', PATCH: 'inventory.edit', POST: 'inventory.edit' }],
++  [/^\/api\/admin\/coupons(\/|$)/, { GET: 'coupons.view', POST: 'coupons.edit', PATCH: 'coupons.edit', DELETE: 'coupons.edit' }],
++  [/^\/api\/admin\/banners(\/|$)/, { GET: 'coupons.view', POST: 'coupons.edit', PATCH: 'coupons.edit', DELETE: 'coupons.edit' }],
++  [/^\/api\/admin\/shipping(\/|$)/, { GET: 'shipping.view', PATCH: 'shipping.edit', POST: 'shipping.edit' }],
++  [/^\/api\/admin\/zones(\/|$)/, { GET: 'shipping.view', PATCH: 'shipping.edit', POST: 'shipping.edit', DELETE: 'shipping.edit' }],
++  [/^\/api\/admin\/reports(\/|$)/, { GET: 'reports.view' }],
++  [/^\/api\/admin\/exports?(\/|$)/, { GET: 'orders.export' }],
++  [/^\/api\/admin\/staff(\/|$)/, { GET: 'staff.view', POST: 'staff.manage', PATCH: 'staff.manage', DELETE: 'staff.manage' }],
++  [/^\/api\/admin\/roles(\/|$)/, { GET: 'staff.view', POST: 'staff.manage', PATCH: 'staff.manage', DELETE: 'staff.manage' }],
++  [/^\/api\/admin\/settings(\/|$)/, { GET: 'settings.view', PATCH: 'settings.edit', POST: 'settings.edit' }],
++  [/^\/api\/admin\/backup(\/|$)/, { GET: 'settings.edit', POST: 'settings.edit' }],
++  [/^\/api\/admin\/activity(\/|$)/, { GET: 'staff.view' }],
++];
++
++/** Routes that must stay open: signing in, and the person reading their own session. */
++const OPEN = [/^\/api\/admin\/login(\/|$)/, /^\/api\/admin\/password(\/|$)/, /^\/api\/admin\/totp(\/|$)/, /^\/api\/admin\/logout(\/|$)/, /^\/api\/admin\/me(\/|$)/, /^\/api\/admin\/theme(\/|$)/, /^\/api\/admin\/push(\/|$)/];
++
++export function permForRoute(path, method) {
++  if (OPEN.some((re) => re.test(path))) return null;
++  for (const [re, map] of ROUTES) {
++    if (re.test(path)) return map[String(method || 'GET').toUpperCase()] || null;
++  }
++  return null;
++}
++
++/** Whether the guard should block or only record. Off by default, switched on from the roles screen. */
++export async function enforceOn(env) {
++  try {
++    const r = await env.DB.prepare("SELECT value FROM settings WHERE key='perm_enforce'").first();
++    return !!r && String(r.value) === '1';
++  } catch { return false; }
++}
+--- a/functions/api/_permguard.js
++++ b/functions/api/_permguard.js
+@@ -0,0 +1,51 @@
++// The permission gate for /api/admin/*.
++//
++// It runs before the audited wrapper, so a request that is refused never pays for the audit's own
++// reads. Three rules keep it safe to deploy:
++//   - a route with no rule is untouched;
++//   - an unauthenticated request is left to the endpoint, which answers 401 exactly as before;
++//   - while enforcement is off (the default), a refusal is only recorded in the activity log.
++//     The owner switches enforcement on from the roles screen once the log looks right.
++import { json, authRole } from './_util.js';
++import { can2, permForRoute, ensurePerms, enforceOn } from './_perms.js';
++import { logActivity } from './_audit.js';
++
++const WHO = new Map();
++const WHO_TTL = 60000;
++const LOGGED = new Map();
++
++/** One staff lookup per token per minute instead of one per request (D1 reads are the scarce thing). */
++async function who(request, env) {
++  const h = request.headers.get('Authorization') || '';
++  if (!h) return null;
++  const hit = WHO.get(h);
++  if (hit && Date.now() - hit.at < WHO_TTL) return hit.auth;
++  const auth = await authRole(request, env).catch(() => null);
++  if (WHO.size > 300) WHO.clear();
++  WHO.set(h, { at: Date.now(), auth });
++  return auth;
++}
++
++export async function permGuard(ctx) {
++  const { request, env, next } = ctx;
++  const perm = permForRoute(new URL(request.url).pathname, request.method);
++  if (!perm) return next();
++  const auth = await who(request, env);
++  if (!auth) return next(); // not signed in: the endpoint's own 401 stands
++  await ensurePerms(env);
++  if (await can2(env, auth, perm)) return next();
++  const on = await enforceOn(env);
++  const note = on ? 'perm_denied' : 'perm_would_block';
++  const k = auth.user + '|' + perm;
++  if (!on) {
++    const last = LOGGED.get(k) || 0;
++    if (Date.now() - last < 600000) return next(); // already recorded in the last 10 minutes
++    LOGGED.set(k, Date.now());
++    if (LOGGED.size > 500) LOGGED.clear();
++  }
++  if (ctx.waitUntil) {
++    ctx.waitUntil(logActivity(env, auth.user, auth.role, 'perm', note, perm, (on ? 'ممنوع: ' : 'الصلاحيات غير مفعّلة، كان هيتنفّذ: ') + `${auth.user} → ${perm}`));
++  }
++  if (!on) return next();
++  return json({ error: 'forbidden', perm }, 403);
++}
+--- a/functions/api/admin/roles.js
++++ b/functions/api/admin/roles.js
+@@ -0,0 +1,121 @@
++// GET    /api/admin/roles      -> modules, roles with their permissions, staff with last login, the switch
++// POST   /api/admin/roles      -> {key, name_ar, from?}   create a custom role
++// PATCH  /api/admin/roles      -> {key, perms:[...]}      save a role's permissions
++//                              -> {enforce: 0|1}          guard records only, or blocks
++// DELETE /api/admin/roles?key= -> remove a custom role nobody holds
++// Owner only, through the same permission check everything else uses.
++import { json, authRole } from '../_util.js';
++import { MODULES, ALL_PERMS, can2, ensurePerms, clearPermCache, enforceOn } from '../_perms.js';
++import { logActivity } from '../_audit.js';
++
++const KEY = (s) => String(s || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20);
++const NAME = (s) => String(s || '').trim().slice(0, 40);
++
++async function guard(request, env, perm) {
++  const a = await authRole(request, env);
++  if (!a) return null;
++  return (await can2(env, a, perm)) ? a : null;
++}
++
++export async function onRequestGet({ request, env }) {
++  const a = await guard(request, env, 'staff.view');
++  if (!a) return json({ error: 'unauthorized' }, 401);
++  await ensurePerms(env);
++  try {
++    const res = await env.DB.batch([
++      env.DB.prepare('SELECT key, name_ar, builtin, configured FROM roles ORDER BY builtin DESC, key'),
++      env.DB.prepare('SELECT role_key, perm, allowed FROM role_permissions'),
++      env.DB.prepare('SELECT username, role, display_name, active, must_change_password FROM staff ORDER BY role, username'),
++      env.DB.prepare('SELECT username, MAX(at) AS last_at, COUNT(*) AS logins FROM login_history WHERE ok=1 GROUP BY username'),
++    ]);
++    const roles = (res[0].results || []).map((r) => ({ key: r.key, name_ar: r.name_ar, builtin: !!r.builtin, configured: !!r.configured, perms: [] }));
++    const byKey = new Map(roles.map((r) => [r.key, r]));
++    for (const p of res[1].results || []) {
++      const r = byKey.get(p.role_key);
++      if (r && Number(p.allowed) !== 0) r.perms.push(p.perm);
++    }
++    for (const r of roles) if (r.key === 'owner') r.perms = ALL_PERMS.slice(); // the owner is always everything
++    const last = new Map((res[3].results || []).map((x) => [x.username, x]));
++    const staff = (res[2].results || []).map((s) => ({ ...s, last_at: (last.get(s.username) || {}).last_at || null, logins: Number((last.get(s.username) || {}).logins) || 0 }));
++    return json({ modules: MODULES, perms: ALL_PERMS, roles, staff, enforce: (await enforceOn(env)) ? 1 : 0, me: a.user });
++  } catch { return json({ error: 'db unavailable' }, 503); }
++}
++
++export async function onRequestPost({ request, env }) {
++  const a = await guard(request, env, 'staff.manage');
++  if (!a) return json({ error: 'unauthorized' }, 401);
++  await ensurePerms(env);
++  let b; try { b = await request.json(); } catch { return json({ error: 'bad json' }, 400); }
++  const key = KEY(b.key), name = NAME(b.name_ar);
++  if (!key || key.length < 2 || key === 'owner') return json({ error: 'bad key' }, 400);
++  if (!name) return json({ error: 'bad name' }, 400);
++  const from = KEY(b.from) || 'orders';
++  try {
++    const exists = await env.DB.prepare('SELECT key FROM roles WHERE key=?').bind(key).first();
++    if (exists) return json({ error: 'role exists' }, 409);
++    const { results: src } = await env.DB.prepare('SELECT perm FROM role_permissions WHERE role_key=? AND allowed=1').bind(from).all();
++    const perms = (src || []).map((r) => r.perm).filter((p) => ALL_PERMS.includes(p));
++    const stmts = [
++      env.DB.prepare('INSERT INTO roles (key, name_ar, builtin, configured) VALUES (?,?,0,1)').bind(key, name),
++      ...perms.map((p) => env.DB.prepare('INSERT OR REPLACE INTO role_permissions (role_key, perm, allowed) VALUES (?,?,1)').bind(key, p)),
++    ];
++    await env.DB.batch(stmts);
++    clearPermCache();
++    if (env.DB && a) { try { await logActivity(env, a.user, a.role, 'perm', 'role_created', key, `دور جديد «${name}» بـ${perms.length} صلاحية`); } catch {} }
++    return json({ ok: true, key, perms }, 201);
++  } catch { return json({ error: 'db unavailable' }, 503); }
++}
++
++export async function onRequestPatch({ request, env }) {
++  const a = await guard(request, env, 'staff.manage');
++  if (!a) return json({ error: 'unauthorized' }, 401);
++  await ensurePerms(env);
++  let b; try { b = await request.json(); } catch { return json({ error: 'bad json' }, 400); }
++  try {
++    if (b.enforce !== undefined) {
++      const on = b.enforce === 1 || b.enforce === '1' || b.enforce === true;
++      await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('perm_enforce',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(on ? '1' : '0').run();
++      try { await logActivity(env, a.user, a.role, 'perm', on ? 'enforce_on' : 'enforce_off', 'perm_enforce', on ? 'تم تفعيل منع الصلاحيات' : 'الصلاحيات بقت تسجيل بس'); } catch {}
++      return json({ ok: true, enforce: on ? 1 : 0 });
++    }
++    const key = KEY(b.key);
++    if (!key) return json({ error: 'bad key' }, 400);
++    if (key === 'owner') return json({ error: 'owner is always everything' }, 400);
++    const role = await env.DB.prepare('SELECT key, name_ar FROM roles WHERE key=?').bind(key).first();
++    if (!role) return json({ error: 'unknown role' }, 404);
++    if (!Array.isArray(b.perms)) return json({ error: 'perms must be an array' }, 400);
++    const perms = [...new Set(b.perms.map(String))];
++    const bad = perms.filter((p) => !ALL_PERMS.includes(p));
++    if (bad.length) return json({ error: 'unknown permission', bad: bad.slice(0, 10) }, 400);
++    await env.DB.batch([
++      env.DB.prepare('DELETE FROM role_permissions WHERE role_key=?').bind(key),
++      env.DB.prepare('UPDATE roles SET configured=1 WHERE key=?').bind(key),
++      ...perms.map((p) => env.DB.prepare('INSERT OR REPLACE INTO role_permissions (role_key, perm, allowed) VALUES (?,?,1)').bind(key, p)),
++    ]);
++    clearPermCache();
++    try { await logActivity(env, a.user, a.role, 'perm', 'role_saved', key, `صلاحيات «${role.name_ar}»: ${perms.length} صلاحية`); } catch {}
++    return json({ ok: true, key, perms });
++  } catch { return json({ error: 'db unavailable' }, 503); }
++}
++
++export async function onRequestDelete({ request, env }) {
++  const a = await guard(request, env, 'staff.manage');
++  if (!a) return json({ error: 'unauthorized' }, 401);
++  await ensurePerms(env);
++  const key = KEY(new URL(request.url).searchParams.get('key'));
++  if (!key) return json({ error: 'bad key' }, 400);
++  try {
++    const role = await env.DB.prepare('SELECT key, name_ar, builtin FROM roles WHERE key=?').bind(key).first();
++    if (!role) return json({ error: 'unknown role' }, 404);
++    if (Number(role.builtin)) return json({ error: 'builtin role' }, 400);
++    const used = await env.DB.prepare('SELECT COUNT(*) AS n FROM staff WHERE role=?').bind(key).first();
++    if (Number(used && used.n)) return json({ error: 'role in use', n: Number(used.n) }, 409);
++    await env.DB.batch([
++      env.DB.prepare('DELETE FROM role_permissions WHERE role_key=?').bind(key),
++      env.DB.prepare('DELETE FROM roles WHERE key=?').bind(key),
++    ]);
++    clearPermCache();
++    try { await logActivity(env, a.user, a.role, 'perm', 'role_deleted', key, `حذف الدور «${role.name_ar}»`); } catch {}
++    return json({ ok: true });
++  } catch { return json({ error: 'db unavailable' }, 503); }
++}
+--- a/public/assets/js/roles.js
++++ b/public/assets/js/roles.js
+@@ -0,0 +1,218 @@
++/* Roles and permissions screen for the Panda admin panel.
++   Owner only. Named roles, one checkbox per action, and a switch that decides whether the guard
++   blocks or only records. Self-contained: it injects its own tab, section and menu entry, so the
++   only change to the panel is one <script> line in admin.html. */
++(function () {
++  const E = (s) => escHtml(s == null ? '' : String(s));
++  const A = (s) => escAttr(s == null ? '' : String(s));
++  const ROLE_AR = { owner: 'المالك', products: 'منتجات', orders: 'طلبات', vendor: 'تاجر' };
++
++  const css = `
++  #rolesWrap{display:grid;grid-template-columns:1fr;gap:12px}
++  @media(min-width:860px){#rolesWrap{grid-template-columns:300px 1fr}}
++  #rolesWrap .rc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;min-width:0}
++  #rolesWrap .rh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
++  #rolesWrap .rh b{font-size:14px}
++  #roleList{display:flex;flex-direction:column;gap:6px}
++  #roleList button{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:13px;text-align:right}
++  #roleList button.on{border-color:var(--gold,#4DAF4A);background:rgba(77,175,74,.10)}
++  #roleList .n{font-size:11.5px;color:var(--mute)}
++  #roleList .tag{font-size:10.5px;padding:1px 7px;border-radius:99px;background:rgba(127,127,127,.15)}
++  #permBox .mod{border-top:1px dashed var(--line);padding:10px 0}
++  #permBox .mod:first-child{border-top:0}
++  #permBox .modh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
++  #permBox .modh b{font-size:13px}
++  #permBox label{display:flex;align-items:center;gap:7px;font-size:13px;padding:3px 0;cursor:pointer}
++  #permBox input{width:16px;height:16px;accent-color:var(--gold,#4DAF4A)}
++  #permBox .hint{font-size:11.5px;color:var(--mute)}
++  #roleBanner{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:14px;margin-bottom:12px;font-size:13px}
++  #roleBanner.off{background:rgba(179,84,30,.10);border:1px solid rgba(179,84,30,.35)}
++  #roleBanner.on{background:rgba(77,175,74,.12);border:1px solid rgba(77,175,74,.45)}
++  #staffTbl{grid-column:1/-1}
++  #staffTbl td.hint{white-space:nowrap}
++  #staffTbl table{width:100%;border-collapse:collapse;font-size:13px}
++  #staffTbl th,#staffTbl td{padding:7px 4px;border-top:1px dashed var(--line);text-align:right}
++  #staffTbl th{color:var(--mute);font-weight:600;font-size:12px;border-top:0}
++  #staffTbl select{padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit;font-size:12.5px}
++  #newRole{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
++  #newRole input,#newRole select{padding:7px 9px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit;font-size:12.5px;min-width:0}
++  #newRole input[type=text]{width:110px}
++  #rolesWrap .mini{font-size:11.5px;padding:5px 10px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
++  #rolesWrap .mini.danger{color:#b3261e;border-color:rgba(179,38,30,.4)}
++  `;
++  const style = document.createElement('style');
++  style.textContent = css;
++  document.head.appendChild(style);
++
++  let data = null;
++  let sel = null;
++  let draft = null;
++  let busy = false;
++
++  const api = (path, opts) => LM.api(path, Object.assign({ headers: auth() }, opts || {}));
++
++  function build() {
++    const tabs = document.querySelector('.adm-tabs');
++    if (tabs && !tabs.querySelector('button[data-tab="roles"]')) {
++      const b = document.createElement('button');
++      b.dataset.tab = 'roles';
++      b.dataset.roles = 'owner';
++      b.textContent = 'الصلاحيات';
++      const before = tabs.querySelector('button[data-tab="activity"]');
++      tabs.insertBefore(b, before || null);
++      b.addEventListener('click', () => render());
++    }
++    const content = document.querySelector('.adm-content');
++    if (content && !document.getElementById('tab-roles')) {
++      const s = document.createElement('section');
++      s.id = 'tab-roles';
++      s.style.display = 'none';
++      s.innerHTML = '<div id="roleBanner"></div><div id="rolesWrap"></div>';
++      content.appendChild(s);
++    }
++    if (typeof navItemsFor === 'function' && !window.__rolesNav) {
++      window.__rolesNav = true;
++      const orig = navItemsFor;
++      window.navItemsFor = function () {
++        const groups = orig();
++        if (window.role !== 'owner') return groups;
++        const item = { t: 'roles', l: 'الصلاحيات', roles: 'owner', ic: '' };
++        const last = groups[groups.length - 1];
++        if (last) last.items = last.items.concat([item]); else groups.push({ g: 'الصلاحيات', items: [item] });
++        return groups;
++      };
++    }
++  }
++
++  function banner() {
++    const box = document.getElementById('roleBanner');
++    if (!box) return;
++    const on = Number(data.enforce) === 1;
++    box.className = on ? 'on' : 'off';
++    box.innerHTML = on
++      ? `<span><b>الصلاحيات مفعّلة.</b> أي طلب من غير صلاحية بيترفض، وبيتسجل في سجل النشاط.</span><button class="mini" id="permToggle">إيقاف مؤقت</button>`
++      : `<span><b>الصلاحيات مسجّلة لكن مش مفعّلة.</b> الموظفون بيدخلوا زي الأول. راجع «سجل النشاط» وابحث عن <code>perm_would_block</code> تشوف إيه اللي كان هيتوقف، وبعدين فعّلها.</span><button class="mini" id="permToggle">تفعيل الصلاحيات</button>`;
++    box.querySelector('#permToggle').addEventListener('click', async () => {
++      if (busy) return;
++      if (!on && !confirm('تفعيل الصلاحيات؟ أي موظف من غير صلاحية هيتقفل عليه الجزء ده فورًا.')) return;
++      busy = true;
++      try { await api('/api/admin/roles', { method: 'PATCH', body: JSON.stringify({ enforce: on ? 0 : 1 }) }); await load(); }
++      catch (e) { alert('تعذّر التغيير: ' + (e.message || e)); }
++      finally { busy = false; }
++    });
++  }
++
++  function roleList() {
++    return `<div class="rc"><div class="rh"><b>الأدوار</b><span class="n">${data.roles.length}</span></div>
++      <div id="roleList">${data.roles.map((r) => `<button data-role="${A(r.key)}" class="${r.key === sel ? 'on' : ''}">
++        <span>${E(r.name_ar)}${r.builtin ? ' <span class="tag">أساسي</span>' : ''}</span>
++        <span class="n">${r.key === 'owner' ? 'كل الصلاحيات' : r.perms.length + ' صلاحية'}</span></button>`).join('')}</div>
++      <div id="newRole">
++        <input type="text" id="nrKey" placeholder="key" dir="ltr" maxlength="20">
++        <input type="text" id="nrName" placeholder="اسم الدور" maxlength="40">
++        <select id="nrFrom">${data.roles.filter((r) => r.key !== 'owner').map((r) => `<option value="${A(r.key)}">نسخ من: ${E(r.name_ar)}</option>`).join('')}</select>
++        <button class="mini" id="nrAdd">إضافة دور</button>
++      </div></div>`;
++  }
++
++  function editor() {
++    const role = data.roles.find((r) => r.key === sel);
++    if (!role) return '<div class="rc"><div class="empty">اختر دورًا.</div></div>';
++    const locked = role.key === 'owner';
++    const mods = data.modules.map((m) => {
++      const all = m.actions.every(([a]) => draft.has(m.key + '.' + a));
++      return `<div class="mod"><div class="modh"><b>${E(m.ar)}</b>${locked ? '' : `<button class="mini" data-mod="${A(m.key)}" data-all="${all ? '0' : '1'}">${all ? 'إلغاء الكل' : 'تحديد الكل'}</button>`}</div>
++        ${m.actions.map(([a, label]) => `<label><input type="checkbox" data-perm="${A(m.key + '.' + a)}" ${draft.has(m.key + '.' + a) ? 'checked' : ''} ${locked ? 'disabled' : ''}> ${E(label)}</label>`).join('')}</div>`;
++    }).join('');
++    return `<div class="rc"><div class="rh"><b>${E(role.name_ar)} <span class="n" dir="ltr">${A(role.key)}</span></b>
++        <span style="display:flex;gap:6px">
++          ${locked ? '<span class="hint">المالك دايمًا كل الصلاحيات</span>' : `<button class="mini" id="permSave">حفظ</button>${role.builtin ? '' : `<button class="mini danger" id="permDel">حذف الدور</button>`}`}
++        </span></div>
++      <div id="permBox">${mods}</div>
++      <div class="hint" style="margin-top:8px">التغيير بيوصل للموظفين في خلال دقيقة. لو الدور مش مستخدم لحد دلوقتي، مفيش تأثير على حد.</div></div>`;
++  }
++
++  function staffBox() {
++    return `<div class="rc" id="staffTbl"><div class="rh"><b>الموظفون وأدوارهم</b><span class="n">${data.staff.length}</span></div>
++      <table><thead><tr><th>المستخدم</th><th>الدور</th><th>آخر دخول (UTC)</th><th>مرات الدخول</th></tr></thead><tbody>
++      ${data.staff.map((s) => `<tr><td>${E(s.display_name || s.username)}<div class="hint" dir="ltr">${E(s.username)}</div></td>
++        <td><select data-user="${A(s.username)}">${data.roles.map((r) => `<option value="${A(r.key)}" ${r.key === s.role ? 'selected' : ''}>${E(r.name_ar)}</option>`).join('')}</select></td>
++        <td class="hint">${s.last_at ? E(String(s.last_at).slice(0, 16)) : '—'}</td>
++        <td class="hint">${s.logins || 0}</td></tr>`).join('')}
++      </tbody></table>
++      <div class="hint" style="margin-top:8px">كلمات السر وتفعيل الحساب في تاب «المستخدمين».</div></div>`;
++  }
++
++  function paint() {
++    banner();
++    const wrap = document.getElementById('rolesWrap');
++    if (!wrap) return;
++    wrap.innerHTML = roleList() + `<div style="display:flex;flex-direction:column;gap:12px">${editor()}</div>` + staffBox();
++    wrap.querySelectorAll('#roleList button[data-role]').forEach((b) => b.addEventListener('click', () => {
++      sel = b.dataset.role;
++      const r = data.roles.find((x) => x.key === sel);
++      draft = new Set(r ? r.perms : []);
++      paint();
++    }));
++    wrap.querySelectorAll('#permBox input[data-perm]').forEach((c) => c.addEventListener('change', () => {
++      if (c.checked) draft.add(c.dataset.perm); else draft.delete(c.dataset.perm);
++    }));
++    wrap.querySelectorAll('#permBox button[data-mod]').forEach((b) => b.addEventListener('click', () => {
++      const m = data.modules.find((x) => x.key === b.dataset.mod);
++      const on = b.dataset.all === '1';
++      m.actions.forEach(([a]) => { if (on) draft.add(m.key + '.' + a); else draft.delete(m.key + '.' + a); });
++      paint();
++    }));
++    const save = wrap.querySelector('#permSave');
++    if (save) save.addEventListener('click', async () => {
++      if (busy) return; busy = true;
++      try { await api('/api/admin/roles', { method: 'PATCH', body: JSON.stringify({ key: sel, perms: [...draft] }) }); await load(); }
++      catch (e) { alert('تعذّر الحفظ: ' + (e.message || e)); }
++      finally { busy = false; }
++    });
++    const del = wrap.querySelector('#permDel');
++    if (del) del.addEventListener('click', async () => {
++      if (busy || !confirm('حذف الدور «' + (data.roles.find((r) => r.key === sel) || {}).name_ar + '»؟')) return;
++      busy = true;
++      try { await api('/api/admin/roles?key=' + encodeURIComponent(sel), { method: 'DELETE' }); sel = null; draft = null; await load(); }
++      catch (e) { alert('تعذّر الحذف: ' + (e.message || e)); }
++      finally { busy = false; }
++    });
++    const add = wrap.querySelector('#nrAdd');
++    if (add) add.addEventListener('click', async () => {
++      const key = (wrap.querySelector('#nrKey').value || '').trim().toLowerCase();
++      const name = (wrap.querySelector('#nrName').value || '').trim();
++      const from = wrap.querySelector('#nrFrom').value;
++      if (!key || !name) return alert('اكتب key واسم الدور');
++      busy = true;
++      try { await api('/api/admin/roles', { method: 'POST', body: JSON.stringify({ key, name_ar: name, from }) }); sel = key; await load(); }
++      catch (e) { alert('تعذّرت الإضافة: ' + (e.message || e)); }
++      finally { busy = false; }
++    });
++    wrap.querySelectorAll('#staffTbl select[data-user]').forEach((s) => s.addEventListener('change', async () => {
++      const u = s.dataset.user;
++      try { await api('/api/admin/staff', { method: 'PATCH', body: JSON.stringify({ username: u, role: s.value }) }); await load(); }
++      catch (e) { alert('تعذّر تغيير الدور: ' + (e.message || e)); await load(); }
++    }));
++  }
++
++  async function load() {
++    data = await api('/api/admin/roles', { fresh: 1 });
++    if (!sel && data.roles.length) sel = data.roles.find((r) => r.key === 'orders') ? 'orders' : data.roles[0].key;
++    const r = data.roles.find((x) => x.key === sel);
++    draft = new Set(r ? r.perms : []);
++    paint();
++  }
++
++  async function render() {
++    const wrap = document.getElementById('rolesWrap');
++    if (!wrap) return;
++    if (data) { paint(); return; }
++    wrap.innerHTML = '<div class="rc"><div class="empty">جارٍ التحميل…</div></div>';
++    try { await load(); }
++    catch (e) { if (e.status !== 401) wrap.innerHTML = '<div class="rc"><div class="empty">تعذّر تحميل الصلاحيات. جرّب تحديث الصفحة.</div></div>'; }
++  }
++
++  build();
++  window.renderRoles = render;
++})();
+--- a/functions/api/admin/_middleware.js
++++ b/functions/api/admin/_middleware.js
+@@ -1,2 +1,4 @@
+ import { auditedRequest } from '../_audit.js';
+-export const onRequest = [auditedRequest];
++import { permGuard } from '../_permguard.js';
++// permGuard first: a request that is refused costs one cached auth lookup and nothing else.
++export const onRequest = [permGuard, auditedRequest];
+--- a/functions/api/admin/staff.js
++++ b/functions/api/admin/staff.js
+@@ -6,6 +6,11 @@
+ import { json, authRole, hashPassword, newSalt } from '../_util.js';
+ 
+ const ROLES = new Set(['products', 'orders', 'owner', 'vendor']);
++// a role is valid when it is one of the four built-ins or a role the owner created in the roles screen
++async function roleExists(env, key) {
++  if (ROLES.has(key)) return true;
++  try { const r = await env.DB.prepare('SELECT key FROM roles WHERE key=?').bind(key).first(); return !!r; } catch { return false; }
++}
+ const cleanUser = (u) => String(u || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40);
+ 
+ async function ownerOnly(request, env) {
+@@ -26,7 +31,8 @@
+   let b; try { b = await request.json(); } catch { return json({ error: 'bad json' }, 400); }
+   const username = cleanUser(b.username);
+   const password = String(b.password || '');
+-  const role = ROLES.has(b.role) ? b.role : 'orders';
++  const wanted = String(b.role || 'orders').trim().toLowerCase();
++  const role = (await roleExists(env, wanted)) ? wanted : 'orders';
+   const displayName = String(b.display_name || '').trim().slice(0, 60) || null;
+   const commission = b.commission_pct === undefined || b.commission_pct === null || b.commission_pct === '' ? null : Number(b.commission_pct);
+   if (commission !== null && (!Number.isFinite(commission) || commission < 0 || commission > 90)) return json({ error: 'bad commission' }, 400);
+@@ -65,6 +71,16 @@
+       if (c !== null && (!Number.isFinite(c) || c < 0 || c > 90)) return json({ error: 'bad commission' }, 400);
+       await env.DB.prepare('UPDATE staff SET commission_pct=? WHERE username=?').bind(c, username).run();
+     }
++    if (b.role !== undefined) {
++      const wanted = String(b.role || '').trim().toLowerCase();
++      if (!(await roleExists(env, wanted))) return json({ error: 'unknown role' }, 400);
++      const target = await env.DB.prepare('SELECT role FROM staff WHERE username=?').bind(username).first();
++      if (target && target.role === 'owner' && wanted !== 'owner') {
++        const c = await env.DB.prepare("SELECT COUNT(*) n FROM staff WHERE role='owner' AND active=1").first();
++        if ((c?.n || 0) <= 1) return json({ error: 'cannot demote the last owner' }, 400);
++      }
++      await env.DB.prepare('UPDATE staff SET role=? WHERE username=?').bind(wanted, username).run();
++    }
+     if (b.active !== undefined) {
+       if (!b.active) {
+         const target = await env.DB.prepare('SELECT role, active FROM staff WHERE username=?').bind(username).first();
+--- a/functions/api/admin/login.js
++++ b/functions/api/admin/login.js
+@@ -1,6 +1,7 @@
+ // POST /api/admin/login {username, password} -> {token, role, name}
+ // Everyone logs in with username + password (owner is a user row with role owner).
+ import { json, makeStaffToken, hashPassword } from '../_util.js';
++import { ensurePerms } from '../_perms.js';
+ import { clientIp } from '../_ratelimit.js';
+ import { ensureTotp, checkCode, useRecovery } from '../_totp.js';
+ 
+@@ -24,7 +25,10 @@
+   const username = String(b.username || '').trim().slice(0, 60);
+   if (!username || !password) return json({ error: 'missing credentials' }, 400);
+   try {
++    await ensurePerms(env); // creates login_history on the first sign-in after a deploy
+     const ip = clientIp(request);
++    const ua = String(request.headers.get('user-agent') || '').slice(0, 160);
++    const note = (who, ok) => env.DB.prepare('INSERT INTO login_history (username, ok, ip, ua) VALUES (?,?,?,?)').bind(String(who || '').slice(0, 60), ok ? 1 : 0, ip, ua).run().catch(() => {});
+     const uname = username.toLowerCase();
+     // temporary lockout (15 min): 20 failures per IP, 5 per IP+username, 40 per username overall
+     if ((await failures(env, 'login_fail_ip', ip, 900)) >= 20 || (await failures(env, 'login_fail_ipuser', ip + '|' + uname, 900)) >= 5 || (await failures(env, 'login_fail_user', uname, 3600)) >= 40) {
+@@ -36,6 +40,7 @@
+     const hash = await hashPassword(s ? s.salt : 'x'.repeat(24), password);
+     if (!s || !s.active || !safeEq(hash, s.pass_hash)) {
+       await addFail(env, 'login_fail_ip', ip); await addFail(env, 'login_fail_ipuser', ip + '|' + uname); await addFail(env, 'login_fail_user', uname);
++      await note(uname, 0);
+       return json({ error: 'wrong credentials' }, 401);
+     }
+     if (s.totp_enabled) {
+@@ -50,9 +55,11 @@
+       }
+       if (!ok) {
+         await addFail(env, 'login_fail_ip', ip); await addFail(env, 'login_fail_ipuser', ip + '|' + uname); await addFail(env, 'login_fail_user', uname);
++        await note(s.canon, 0);
+         return json({ error: 'wrong_code' }, 401);
+       }
+     }
++    await note(s.canon, 1);
+     return json({ token: await makeStaffToken(env, s.canon, s.role), role: s.role, name: s.canon, display_name: s.display_name || '', must_change_password: !!s.must_change_password });
+   } catch { return json({ error: 'db unavailable' }, 503); }
+ }
+--- a/public/admin.html
++++ b/public/admin.html
+@@ -701,6 +701,7 @@
+ <script defer src="assets/js/ximport.js?v=20261129x1"></script>
+ <script defer src="assets/js/o360.js?v=20261129h"></script>
+ <script defer src="assets/js/dash.js?v=20261129a"></script>
++<script defer src="assets/js/roles.js?v=20261209p1"></script>
+ <script defer src="assets/js/gm.js?v=1"></script>
+ </body>
+ </html>

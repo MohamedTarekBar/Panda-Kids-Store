@@ -48,12 +48,12 @@ const AREA = (perm) => {
   return 'settings'; // owner-only today: coupons, shipping, staff, settings
 };
 
-let READY = false;
+const READY = new WeakSet(); // per environment, so a test with a fresh database really starts fresh
 export async function ensurePerms(env) {
-  if (READY) return;
+  if (READY.has(env)) return;
   try {
     await env.DB.batch([
-      env.DB.prepare('CREATE TABLE IF NOT EXISTS roles (key TEXT PRIMARY KEY, name_ar TEXT NOT NULL, builtin INTEGER DEFAULT 0, created_at TEXT DEFAULT (datetime(\'now\')))'),
+      env.DB.prepare('CREATE TABLE IF NOT EXISTS roles (key TEXT PRIMARY KEY, name_ar TEXT NOT NULL, builtin INTEGER DEFAULT 0, configured INTEGER DEFAULT 0, created_at TEXT DEFAULT (datetime(\'now\')))'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS role_permissions (role_key TEXT NOT NULL, perm TEXT NOT NULL, allowed INTEGER DEFAULT 1, PRIMARY KEY (role_key, perm))'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS login_history (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, ok INTEGER, ip TEXT, ua TEXT, at TEXT DEFAULT (datetime(\'now\')))'),
     ]);
@@ -61,28 +61,35 @@ export async function ensurePerms(env) {
     if (!seeded) {
       const stmts = [];
       for (const [key, r] of Object.entries(BUILTIN)) {
-        stmts.push(env.DB.prepare('INSERT OR IGNORE INTO roles (key, name_ar, builtin) VALUES (?,?,1)').bind(key, r.ar));
+        stmts.push(env.DB.prepare('INSERT OR IGNORE INTO roles (key, name_ar, builtin, configured) VALUES (?,?,1,1)').bind(key, r.ar));
         for (const p of r.perms) stmts.push(env.DB.prepare('INSERT OR IGNORE INTO role_permissions (role_key, perm, allowed) VALUES (?,?,1)').bind(key, p));
       }
       stmts.push(env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('perms_seeded','1')"));
       stmts.push(env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('perm_enforce','0')"));
       await env.DB.batch(stmts);
     }
-    READY = true;
+    READY.add(env);
   } catch { /* a missing settings table or a locked db must never break a request */ }
 }
 
 const CACHE = new Map();
 const TTL = 60000;
 
-/** The set of permissions a role has, or null when the role has none recorded (legacy behaviour). */
+/**
+ * The set of permissions a role has, or null when this role has never been configured.
+ * null means "use today's behaviour", which is what keeps staff working on the first deploy.
+ * A role the owner saved with nothing ticked comes back as an empty set, and that really is nobody.
+ */
 export async function rolePerms(env, role) {
   const hit = CACHE.get(role);
   if (hit && Date.now() - hit.at < TTL) return hit.set;
   let set = null;
   try {
-    const { results } = await env.DB.prepare('SELECT perm, allowed FROM role_permissions WHERE role_key=?').bind(role).all();
-    if (results && results.length) set = new Set(results.filter((r) => Number(r.allowed) !== 0).map((r) => r.perm));
+    const r = await env.DB.prepare('SELECT configured FROM roles WHERE key=?').bind(role).first();
+    if (r && Number(r.configured)) {
+      const { results } = await env.DB.prepare('SELECT perm, allowed FROM role_permissions WHERE role_key=?').bind(role).all();
+      set = new Set((results || []).filter((x) => Number(x.allowed) !== 0).map((x) => x.perm));
+    }
   } catch { set = null; }
   CACHE.set(role, { at: Date.now(), set });
   return set;

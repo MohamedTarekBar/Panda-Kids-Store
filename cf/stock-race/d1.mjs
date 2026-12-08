@@ -30,7 +30,9 @@ export function makeD1(path = ':memory:') {
   const env = {
     db,
     prepare(sql) {
-      return { bind: (...params) => statement(db, sql, params) };
+      // D1 lets you prepare a statement and call it without binding anything
+      const plain = statement(db, sql, []);
+      return { bind: (...params) => statement(db, sql, params), run: plain.run, all: plain.all, first: plain.first };
     },
     /** D1 runs a batch as one transaction: every statement commits or none does. */
     async batch(stmts) {

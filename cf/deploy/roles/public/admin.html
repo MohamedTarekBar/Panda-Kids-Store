@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex,nofollow">
+    <title>لوحة الإدارة | Panda Kids Store</title>
+<link rel="icon" type="image/webp" href="assets/img/logo-badge-sm.webp?v=20261127v3">
+<link rel="preload" href="assets/fonts/cairo-arabic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/css/theme.css?v=8">
+<link rel="stylesheet" href="/api/theme.css">
+<script defer src="/assets/js/theme-live.js?v=2"></script>
+  <link rel="stylesheet" href="assets/css/site.css?v=20261128h3">
+<script>try{var t=JSON.parse(localStorage.getItem('panda_theme'));}catch(e){var t=null;}
+if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.dataset.theme=new URLSearchParams(location.search).get("theme")||t;</script>
+</head>
+<body class="adm">
+<header class="glass hdr">
+  <a class="brand" id="admBrand" href="#home" title="الرئيسية" aria-label="Panda Kids Store"><img class="logo light-only" src="assets/img/logo-flat.webp?v=20261127v3" alt="Panda Kids Store"><img class="logo dark-only" loading="lazy" src="assets/img/logo-badge-sm.webp?v=20261127v3" alt="Panda Kids Store"></a>
+  <b class="hdr-title">لوحة الإدارة</b>
+  <div class="acts">
+    <a class="visit-site" href="/" target="_blank" rel="noopener" title="زيارة الموقع" aria-label="زيارة الموقع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span>زيارة الموقع</span></a>
+    <button class="icon-btn" data-theme-toggle data-theme-ic aria-label="الوضع الليلي"></button>
+    <button class="icon-btn" id="logoutBtn" style="display:none" aria-label="خروج" title="تسجيل الخروج"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4v16h-4M10 17l5-5-5-5M15 12H3"/></svg></button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="loginView" class="glass" style="max-width:var(--size-420);margin:var(--sp-60) auto;padding:var(--sp-30)">
+    <h1 style="font-size:var(--fs-20);margin-bottom:var(--sp-6)">دخول الإدارة</h1>
+    <p style="font-size:var(--fs-13p5);color:var(--mute);margin-bottom:var(--sp-18)">لوحة تحكم متجر باندا كيدز: الطلبات والمنتجات.</p>
+    <div class="field"><label>اسم المستخدم</label><input id="un" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+    <div class="field"><label>كلمة السر</label><input id="pw" type="password" autocomplete="current-password"><div class="err" id="pwErr">كلمة السر غير صحيحة</div></div>
+    <div class="field" id="totpField" style="display:none"><label>كود التحقق (٦ أرقام من تطبيق المصادقة، أو كود استرجاع)</label><input id="totpCode" type="text" inputmode="numeric" autocomplete="one-time-code" style="direction:ltr;text-align:center;letter-spacing:var(--size-4)"><div class="err" id="totpErr">الكود غلط</div></div>
+    <button class="btn full" id="loginBtn">دخول</button>
+  </div>
+
+  <div id="pwForce" class="glass" style="display:none;max-width:var(--size-420);margin:var(--sp-60) auto;padding:var(--sp-30)">
+    <h1 style="font-size:var(--fs-20);margin-bottom:var(--sp-6)">غيّر كلمة السر</h1>
+    <p style="font-size:var(--fs-13p5);color:var(--mute);margin-bottom:var(--sp-18)">كلمة السر الذي اتعملتلك مؤقتة — لازم تختار كلمة سر جديدة قبل ما تشتغل. اختار كلمة قوية ومشاركش مع حد.</p>
+    <div class="field"><label>كلمة السر المؤقتة</label><input id="pfOldPw" type="password" autocomplete="current-password"></div>
+    <div class="field"><label>كلمة السر الجديدة (٨ حروف على الأقل)</label><input id="pfNewPw" type="password" autocomplete="new-password"><div class="err" id="pfNewErr">كلمة السر قصيرة أو غلط</div></div>
+    <div class="field"><label>تأكيد كلمة السر الجديدة</label><input id="pfNewPw2" type="password" autocomplete="new-password"></div>
+    <button class="btn full" id="pwForceBtn">حفظ ودخول</button>
+  </div>
+
+  <div id="dashView" style="display:none">
+   <div class="adm-layout">
+    <aside class="adm-side glass" id="admSide">
+      <nav id="admNav"></nav>
+      <div class="adm-profile" id="admProfile"></div>
+    </aside>
+    <div class="adm-content">
+    <div class="adm-tabs" style="flex-wrap:wrap">
+      <button data-tab="home" class="on" data-roles="owner orders products">الرئيسية</button>
+      <button data-tab="orders" data-roles="owner orders">الطلبات</button>
+      <button data-tab="requests" data-roles="owner orders">شكاوى وتقييمات <b id="reqTabBadge" style="color:#b3261e"></b></button>
+      <button data-tab="work" data-roles="owner orders">شغلي <b id="workTabBadge" style="color:#b3261e"></b></button>
+      <button data-tab="vorders" data-roles="vendor">طلباتي</button>
+      <button data-tab="vsales" data-roles="vendor">مبيعاتي وكشف الحساب</button>
+      <button data-tab="vendors" data-roles="owner">التجار</button>
+      <button data-tab="approvals" data-roles="owner">الموافقات</button>
+      <button data-tab="products" data-roles="owner products vendor">المنتجات</button>
+      <button data-tab="bulk" data-roles="owner products vendor">إضافة بالجملة</button>
+      <button data-tab="ximport" data-roles="owner">استيراد Excel</button>
+      <button data-tab="cats" data-roles="owner products">الأقسام</button>
+      <button data-tab="logo" data-roles="owner">اللوجو</button>
+      <button data-tab="theme" data-roles="owner">المظهر</button>
+      <button data-tab="inventory" data-roles="owner products orders">المخزون</button>
+      <button data-tab="customers" data-roles="owner orders">العملاء</button>
+      <button data-tab="coupons" data-roles="owner">التسويق</button>
+      <button data-tab="banners" data-roles="owner">البنرات</button>
+      <button data-tab="shipping" data-roles="owner">الشحن</button>
+      <button data-tab="payments" data-roles="owner">طرق الدفع</button>
+      <button data-tab="expenses" data-roles="owner">المصروفات</button>
+      <button data-tab="staff" data-roles="owner">المستخدمين</button>
+      <button data-tab="zones" data-roles="owner">مناطق محظورة</button>
+      <button data-tab="push" data-roles="owner">الإشعارات</button>
+      <button data-tab="activity" data-roles="owner">سجل النشاط</button>
+      <button data-tab="aff" data-roles="owner">المسوّقين</button>
+    </div>
+
+    <section id="tab-home"><div id="reqAlert"></div><div class="stat-grid" id="statGrid"></div></section>
+
+    <section id="tab-work" style="display:none">
+      <h2>شغلي</h2>
+      <div class="chips" id="workFilter" style="display:flex;gap:8px;margin-bottom:10px"><button class="on" data-sc="open">المفتوحة</button><button data-sc="done">المنتهية</button></div>
+      <div class="ocard" style="margin-bottom:12px"><input id="workTitle" class="oc-trk" style="direction:rtl;text-align:right" placeholder="مهمة جديدة (مثال: متابعة تأخير شحنة)"><input id="workDue" type="datetime-local" class="oc-trk" style="direction:ltr"><button class="btn" id="workAdd" style="min-height:44px">إضافة مهمة</button></div>
+      <div id="workList" class="ocards"></div>
+    </section>
+    <section id="tab-requests" style="display:none">
+      <h2>شكاوى العملاء وطلبات حذف الحسابات</h2>
+      <div class="chips" id="reqFilter" style="display:flex;gap:8px;margin-bottom:10px"><button class="on" data-rs="open">المفتوحة</button><button data-rs="all">الكل</button></div>
+      <div id="reqList" class="ocards"></div>
+      <h2 style="margin-top:var(--sp-20)">تقييمات المنتجات بانتظار الاعتماد</h2>
+      <div id="revList" class="ocards"></div>
+    </section>
+    <section id="tab-orders" style="display:none">
+      <div class="chips" id="orderFilter" style="margin-top:0">
+        <button data-st="" class="on">الكل</button>
+        <button data-st="new">جديد</button>
+        <button data-st="confirmed">تم التأكيد</button>
+        <button data-st="shipped">تم الشحن</button>
+        <button data-st="delivered">تم التوصيل</button>
+        <button data-st="returned_shipment">مرتجع شحن</button>
+        <button data-st="returned_customer">مرتجع عميل</button>
+        <button data-st="returned">مرتجع (قديم)</button>
+        <button data-st="canceled">ملغي</button>
+      </div>
+      <div id="ordersTbl" class="ocards"></div>
+      <div style="display:flex;gap:var(--sp-10);justify-content:center;margin:var(--sp-14) 0" id="ordersPager"></div>
+    </section>
+
+
+    <section id="tab-vorders" style="display:none">
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">طلبات تحتاج تجهيز</h3>
+        <p class="tag">دي الطلبات الذي فيها قطع من محلك: أكّد إن القطعة متوفرة، جهّزها خلال ٢٤ ساعة، وبعدين اضغط «جاهز للاستلام» ومندوب باندا كيدز هيعدّي يستلمها. بيانات العميل مش بتظهر لك — التوصيل علينا. لو قطعة مش متوفرة اضغط «مش متوفر» والإدارة هتتصرف.</p>
+      </div>
+      <div class="chips" id="vOrderFilter" style="margin-top:0">
+        <button data-st="" class="on">الكل</button>
+        <button data-st="new">جديد</button>
+        <button data-st="accepted">في التجهيز</button>
+        <button data-st="ready">جاهز للاستلام</button>
+        <button data-st="picked_up">اتسلّم للمندوب</button>
+        <button data-st="oos_flagged">نقص مخزون</button>
+      </div>
+      <div id="vOrdersList"></div>
+      <div style="display:flex;gap:var(--sp-10);justify-content:center;margin:var(--sp-14) 0" id="vOrdersPager"></div>
+    </section>
+
+    <section id="tab-vsales" style="display:none">
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-8)">مبيعاتي</h3>
+        <div style="display:flex;gap:var(--sp-10);flex-wrap:wrap;align-items:end">
+          <div class="field" style="margin:0"><label>من</label><input type="date" id="vsFrom"></div>
+          <div class="field" style="margin:0"><label>إلى</label><input type="date" id="vsTo"></div>
+          <button class="btn ghost" id="vsApply" style="min-height:var(--size-38)">عرض</button>
+        </div>
+      </div>
+      <div class="stat-grid" id="vSalesGrid" style="margin-bottom:var(--sp-14)"></div>
+      <div id="vBestSellers"></div>
+      <div id="vLowStock"></div>
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-top:var(--sp-12)" id="vStatement"></div>
+    </section>
+
+    <section id="tab-vendors" style="display:none">
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">حسابات التجار</h3>
+        <p class="tag">كشف حساب كل تاجر: مبيعاته المتسلَّمة، عمولة باندا كيدز، المدفوعات الذي سجّلتها له، والصافي المستحق. سجّل أي دفعة بتسلّمها للتاجر من زر «تسجيل دفعة» عشان الحساب يفضل مضبوط.</p>
+      </div>
+      <div id="vendorsList"></div>
+    </section>
+
+    <section id="tab-approvals" style="display:none">
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">منتجات التجار في انتظار الموافقة</h3>
+        <p class="tag">أي منتج جديد أو تعديل من تاجر بيستنى هنا: وافق عليه يظهر على الموقع، أو ارفضه مع سبب يوصل للتاجر.</p>
+      </div>
+      <div id="apprList"></div>
+    </section>
+
+    <section id="tab-products" style="display:none">
+      <div class="glass" id="vendorRules" style="display:none;padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-8)">شروط رفع المنتجات على منصة باندا كيدز</h3>
+        <div class="tag" style="line-height:var(--lh-1p9)">
+          • <b>صورة واحدة على الأقل</b> لكل منتج بخلفية فاتحة نظيفة وجودة عالية — ويفضَّل 2-4 صور لو متوفرة (أمامية + خلفية + الخامة عن قرب + المنتج كاملًا): المنتجات الذي صورها أكتر بتبيع أحسن.<br>
+          • <b>صور حقيقية فقط</b> للقطعة الفعلية: ممنوع صور الموديلات الأجانب أو صور مواقع تانية أو عليها لوجو محل آخر. ملابس الأطفال بتتصور القطعة بس من غير أطفال.<br>
+          • البيانات الإجبارية: الاسم، القسم، السعر، لون واحد على الأقل، مقاس واحد على الأقل، والمخزون المتاح. الخامة وبلد الصنع مش إجبارية، بس كتابتها بتزوّد ثقة العميل وبتبيّن في صفحة المنتج.<br>
+          • <b>كل منتج جديد أو تعديل بيعدي على مراجعة إدارة باندا كيدز قبل ما يظهر على الموقع.</b> لو اترفض هتلاقي سبب الرفض جنب المنتج في القايمة تحت.<br>
+          • حدّث مخزونك خلال ٢٤ ساعة من أي بيع خارج المنصة. منتج يتطلب ويطلع مش متوفر مرتين ممكن يوقف الحساب.
+        </div>
+      </div>
+      <button class="btn" id="pfToggle" type="button" aria-expanded="false" style="margin-bottom:var(--sp-12);justify-content:center">＋ إضافة منتج</button>
+      <div class="glass" id="pfCard" style="display:none;padding:var(--sp-20);margin-bottom:var(--sp-16)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-12)" id="pfTitle">إضافة منتج</h3>
+        <form class="pform" id="pForm">
+          <input type="hidden" id="pfId">
+          <!-- الأساسيات (مطلوبة) -->
+          <div class="field"><label>اسم المنتج *</label><input id="pfName" required></div>
+          <div class="field"><label>البراند *</label><input id="pfBrand" value="Panda Kids Store" required></div>
+          <div class="field"><label>القسم *</label><select id="pfCat"><option>حريمي</option><option>أطفال</option></select></div>
+          <div class="field"><label>النوع *</label><select id="pfGender"><option value="نسائي">نسائي</option><option value="أطفال">أطفال</option><option value="رجالي">رجالي</option><option value="للكل">للكل</option></select></div>
+          <div class="field"><label>القصّة (Fit) *</label><select id="pfFit"><option value="">اختار</option><option>عادي</option><option>واسع</option><option>ضيق</option><option>أوفر سايز</option><option>مستقيم</option></select></div>
+          <div class="field"><label>السعر (ج.م) * — اتركيه فاضي للسعر عند الطلب</label><input id="pfPrice" type="number" min="0" step="1"></div>
+          <div class="field full"><label>الوصف *</label><textarea id="pfDesc" rows="2" required></textarea></div>
+          <div class="field"><label>SKU (يتملّى تلقائي لو سِبته فاضي)</label><input id="pfSku" placeholder="تلقائي" style="direction:ltr"></div>
+          <div class="field"><label>الحالة</label><select id="pfStatus"><option value="1">نشط في المتجر</option><option value="0">مخفي (مسودة)</option></select></div>
+          <div class="field full"><label>صورة المنتج من الجهاز *</label><input id="pfImgFile" type="file" accept="image/*"><div class="tag" style="margin-top:var(--sp-4)">الصورة بتتصغّر وبتترفع على المتجر تلقائيًا</div><img id="pfImgPreview" style="display:none;margin-top:var(--sp-8);max-width:var(--size-120);max-height:var(--size-120);border-radius:var(--r-12)" alt=""></div>
+          <div class="field full"><label>أو رابط صورة</label><input id="pfImg" type="text" inputmode="url" placeholder="https://... أو /api/img/..."></div>
+          <div class="field full" hidden><label>صورة مقصوصة بخلفية شفافة (اختياري)</label><input id="pfCutoutFile" type="file" accept="image/png,image/webp"><img id="pfCutoutPreview" style="display:none;margin-top:var(--sp-8);max-width:var(--size-120);max-height:var(--size-120)" alt=""></div>
+          <div class="field full" hidden><label>رابط الصورة المقصوصة</label><input id="pfCutout" type="text" inputmode="url" placeholder="https://... أو /api/img/..."></div>
+          <!-- المتغيرات: لون × مقاس -->
+          <div class="field full" style="margin:0">
+            <label style="font-weight:var(--fw-bold)">المتغيرات (لون × مقاس)</label>
+            <div class="tag" style="margin:var(--sp-2) 0 var(--sp-8)">لو ضفتِ متغيرات، المخزون بيتحسب منها بدل خانة المخزون الواحدة. SKU بيتولّد تلقائي لو فاضي.</div>
+            <div id="pfVariants"></div>
+            <button class="btn ghost" type="button" id="pfAddVariant" style="font-size:var(--fs-13);padding:var(--sp-6) var(--sp-14)">+ صف متغير</button>
+          </div>
+          <!-- صور كل لون -->
+          <div class="field full" style="margin:0">
+            <label style="font-weight:var(--fw-bold)">صور كل لون (معرض خاص باللون)</label>
+            <div class="tag" style="margin:var(--sp-2) 0 var(--sp-8)">عند اختيار العميل اللون في صفحة المنتج، الصور بتتبدل لوحدها. اللون الذي ملهوش صور بتظهر ليه الصور العامة.</div>
+            <div id="pfColorImgs"></div>
+            <button class="btn ghost" type="button" id="pfSyncColors" style="font-size:var(--fs-13);padding:var(--sp-6) var(--sp-14)">🔄 حدّث القائمة من المتغيرات</button>
+          </div>
+          <div class="field" id="pfStockWrap"><label>المخزون (لو مفيش متغيرات — فاضي = غير محدود)</label><input id="pfStock" type="number" min="0" step="1" placeholder="غير محدود"></div>
+          <div class="field"><label>المقاسات المتاحة (افصل بفاصلة)</label><input id="pfSizes" placeholder="S, M, L, XL"></div>
+          <!-- أقسام اختيارية -->
+          <details class="field full pfopt"><summary>تفاصيل إضافية (قسم فرعي، وصف قصير، كولكشن، تاجات، تمييز)</summary>
+            <div class="field"><label>القسم الفرعي</label><select id="pfSub"></select></div>
+            <div class="field"><label>الكولكشن</label><input id="pfCollection" placeholder="صيف 2026"></div>
+            <div class="field full"><label>وصف قصير (سطر واحد يظهر تحت الاسم)</label><input id="pfShort"></div>
+            <div class="field full"><label>تاجات (افصل بفاصلة)</label><input id="pfTags" placeholder="قطن, شتوي, خروج"></div>
+            <div class="field full pfNoVendor" style="display:flex;gap:var(--sp-16);flex-wrap:wrap">
+              <label style="display:flex;gap:var(--sp-6);align-items:center"><input type="checkbox" id="pfFeatured"> مميز</label>
+              <label style="display:flex;gap:var(--sp-6);align-items:center"><input type="checkbox" id="pfBest"> الأكثر مبيعًا</label>
+              <label style="display:flex;gap:var(--sp-6);align-items:center"><input type="checkbox" id="pfNew"> وصل حديثًا</label>
+            </div>
+          </details>
+          <details class="field full pfopt" id="pfPriceOpt"><summary>أسعار متقدمة (خصم، تكلفة، حد التنبيه للمخزون)</summary>
+            <div class="field"><label>سعر قبل الخصم</label><input id="pfOld" type="number" min="0" step="1"></div>
+            <div class="field"><label>حد تنبيه نقص المخزون (فاضي = من غير تنبيه)</label><input id="pfLowStock" type="number" min="0" step="1" placeholder="مثال: 3"></div>
+            <div class="field pfOwnerOnly" style="display:none"><label>سعر التكلفة (للمالك بس)</label><input id="pfCost" type="number" min="0" step="1"></div>
+            <div class="field pfOwnerOnly" style="display:none"><label>المورد (للمالك بس)</label><input id="pfSupplier"></div>
+            <div class="field"><label>وزن القطعة (كجم)</label><input id="pfWeight" type="number" min="0" step="0.01"></div>
+          </details>
+          <details class="field full pfopt"><summary>مواصفات القماش والتصميم</summary>
+            <div class="field"><label>الخامة</label><input id="pfMaterial" placeholder="قطن"></div>
+            <div class="field"><label>نوع القماش</label><input id="pfFabric" placeholder="قطن مضلع"></div>
+            <div class="field"><label>الجراماج (GSM)</label><input id="pfGsm" placeholder="220"></div>
+            <div class="field"><label>الستايل</label><input id="pfStyle" placeholder="كاجوال"></div>
+            <div class="field"><label>الكم</label><input id="pfSleeve" placeholder="طويل"></div>
+            <div class="field"><label>الرقبة</label><input id="pfNeck" placeholder="دائرية"></div>
+            <div class="field"><label>الطول</label><input id="pfLength" placeholder="ميدي"></div>
+            <div class="field"><label>النقشة</label><input id="pfPattern" placeholder="سادة"></div>
+            <div class="field"><label>الموسم</label><input id="pfSeason" placeholder="شتوي"></div>
+            <div class="field"><label>المناسبة</label><input id="pfOccasion" placeholder="بيتي"></div>
+            <div class="field"><label>الغلق</label><input id="pfClosure" placeholder="سحاب"></div>
+            <div class="field"><label>المطاطية</label><input id="pfStretch" placeholder="متوسطة"></div>
+            <div class="field"><label>الشفافية</label><input id="pfTransp" placeholder="غير شفاف"></div>
+            <div class="field"><label>بلد الصنع</label><input id="pfOrigin" placeholder="مصر"></div>
+            <div class="field full"><label>تعليمات الغسيل</label><input id="pfCare" placeholder="غسيل يدوي بماء بارد"></div>
+          </details>
+          <details class="field full pfopt"><summary>دليل مقاسات خاص بالمنتج</summary>
+            <div class="tag" style="margin:var(--sp-2) 0 var(--sp-8)">يظهر في صفحة دليل المقاسات وصفحة المنتج. الأرقام بالسنتيمتر.</div>
+            <div id="pfSizeGuide"></div>
+            <button class="btn ghost" type="button" id="pfAddSg" style="font-size:var(--fs-13);padding:var(--sp-6) var(--sp-14)">+ صف مقاس</button>
+          </details>
+          <details class="field full pfopt"><summary>SEO (عنوان ووصف البحث)</summary>
+            <div class="field full"><label>عنوان SEO</label><input id="pfSeoTitle"></div>
+            <div class="field full"><label>وصف SEO</label><textarea id="pfSeoDesc" rows="2"></textarea></div>
+            <div class="field full tag" id="pfSlugShow" style="display:none"></div>
+          </details>
+          <div class="field full" style="display:flex;gap:var(--sp-10);margin:0">
+            <button class="btn" type="submit" style="flex:1">حفظ المنتج</button>
+            <button class="btn ghost" type="button" id="pfReset">تفريغ</button>
+          </div>
+        </form>
+      </div>
+      <div class="glass" style="padding:var(--sp-12) var(--sp-14);margin-bottom:var(--sp-12)">
+        <input id="pSearch" placeholder="ابحث بالاسم أو كود المنتج (L-1001)" style="width:100%;padding:var(--sp-12) var(--sp-14);border-radius:var(--r-14);border:var(--size-1) solid var(--line);background:var(--card);outline:none">
+      </div>
+      <div class="glass oscroll" style="padding:var(--sp-10) var(--sp-14)"><table class="tbl" id="productsTbl"></table></div>
+    </section>
+
+    <section id="tab-customers" style="display:none">
+      <div class="glass" id="blkBox" style="padding:var(--sp-16);margin-bottom:var(--sp-12);display:none">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-8)">العملاء المحظورين <span class="tag" id="blkCount"></span></h3>
+        <div class="blk-form"><input id="blkPhone" dir="ltr" inputmode="tel" placeholder="رقم الموبايل (01xxxxxxxxx)" style="width:100%;min-width:0;box-sizing:border-box;padding:var(--sp-10) var(--sp-12);border-radius:var(--r-12);border:var(--size-1) solid var(--line);background:var(--card)"><input id="blkReason" placeholder="السبب (اختياري، داخلي)" style="width:100%;min-width:0;box-sizing:border-box;padding:var(--sp-10) var(--sp-12);border-radius:var(--r-12);border:var(--size-1) solid var(--line);background:var(--card)"><button class="btn ghost blk-btn" id="blkAdd">حظر العميل</button></div>
+        <div id="blkList" class="tag">—</div>
+      </div>
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-10)">العملاء المسجلون <span class="tag" id="custCount"></span></h3>
+        <div id="custList" class="tag">جاري التحميل...</div>
+        <h3 style="font-size:var(--fs-md);margin:var(--sp-18) 0 var(--sp-10)">حسابات تسجيل الدخول (Google / بريد) <span class="tag" id="socCount"></span></h3>
+        <div id="socList" class="tag">جاري التحميل...</div>
+      </div>
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-10)">خدمة العملاء — بحث برقم الموبايل</h3>
+        <div style="display:flex;gap:var(--sp-8)">
+          <input id="csPhone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx" style="flex:1;min-width:0;width:100%;box-sizing:border-box;padding:var(--sp-12) var(--sp-14);border-radius:var(--r-14);border:var(--size-1) solid var(--line);background:var(--card);outline:none">
+          <button class="btn" id="csSearch" style="min-width:var(--size-100)">بحث</button>
+        </div>
+      </div>
+      <div id="csResult"></div>
+      <div class="glass" style="padding:var(--sp-16);margin-top:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-10)">سلات متروكة <span class="tag" id="leadsCount"></span></h3>
+        <div id="leadsBox" class="tag">جاري التحميل...</div>
+      </div>
+    </section>
+
+    <section id="tab-coupons" style="display:none">
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">شريط الإعلان أعلى المتجر</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">يظهر للزائرين فوق الصفحة — مثال: "خصم 10% بكود WELCOME10 لفترة محدودة". سيبه فاضي لإخفائه.</p>
+        <div class="field"><label>نص الإعلان</label><input id="anText" maxlength="200"></div>
+        <div class="field"><label>رابط عند الضغط (اختياري)</label><input id="anLink" placeholder="shop.html"></div>
+        <div class="field"><label>شحن مجاني للطلبات فوق (ج.م) — 0 أو فاضي = مش متاح</label><input id="anFree" type="number" min="0" step="50" placeholder="مثال: 1500"></div>
+        <button class="btn" id="anSave">حفظ الإعلان</button>
+      </div>
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">إشعارات الطلبات على تيليجرام</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">أي طلب جديد يوصلك رسالة تيليجرام فورًا. التوكن بيتخزن مشفّر ومبيرجعش يظهر مجددًا.</p>
+        <div class="field"><label>توكن البوت (من BotFather)</label><input id="tgToken" type="password" autocomplete="off" style="direction:ltr" placeholder="123456:ABC-DEF..."></div>
+        <div style="display:flex;gap:var(--sp-8);flex-wrap:wrap">
+          <button class="btn" id="tgSave">حفظ التوكن</button>
+          <button class="btn ghost" id="tgDetect">قراءة رقم المحادثة تلقائيًا</button>
+          <button class="btn ghost" id="tgTest">رسالة تجريبية</button>
+        </div>
+        <div class="tag" id="tgStatus" style="margin-top:var(--sp-8)"></div>
+      </div>
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">بيانات التواصل (بتظهر في أسفل الموقع)</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">العنوان والموبايل والإيميل يظهرون للعملاء في آخر كل صفحة. سيبوا الخانة فاضية لو مش تريدون تظهر.</p>
+        <div class="field"><label>العنوان (في مصر)</label><input id="ctAddr" placeholder="المحافظة، المدينة، الشارع"></div>
+        <div class="field"><label>رقم الموبايل</label><input id="ctPhone" style="direction:ltr" placeholder="01xxxxxxxxx"></div>
+        <div class="field"><label>الإيميل</label><input id="ctEmail" style="direction:ltr" placeholder="name@example.com"></div>
+        <button class="btn" id="ctSave">حفظ بيانات التواصل</button>
+        <div class="tag" id="ctStatus" style="margin-top:var(--sp-8)"></div>
+      </div>
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">بكسلات الإعلانات (ميتا / تيك توك)</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">حط الـ Pixel ID من مدير إعلانات ميتا أو تيك توك والموقع هيبعت أحداث الشراء لوحده (مشاهدة منتج، إضافة للسلة، بدء طلب، شراء). سيب الحقل فاضي لو مش شغال إعلانات على المنصة دي.</p>
+        <div class="field"><label>Meta Pixel ID (فيسبوك / إنستجرام)</label><input id="pxMeta" style="direction:ltr" placeholder="1234567890123456"></div>
+        <div class="field"><label>TikTok Pixel ID</label><input id="pxTiktok" style="direction:ltr" placeholder="C4A5B6C7D8E9F0"></div>
+        <button class="btn" id="pxSave">حفظ البكسلات</button>
+        <div class="tag" id="pxStatus" style="margin-top:var(--sp-8)"></div>
+      </div>
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">كوبون جديد</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">الحماية مفروضة من السيرفر مش من المتصفح: الكوبون بيتفحص عند الطلب نفسه، وميقدرش يقلل الطلب عن سعر القطع أو يمس سعر الشحن.</p>
+        <div class="pform">
+          <div class="field"><label>الكود</label><input id="cpCode" placeholder="WELCOME10"></div>
+          <div class="field"><label>النوع</label><select id="cpKind"><option value="percent">نسبة %</option><option value="fixed">مبلغ ثابت (ج.م)</option></select></div>
+          <div class="field"><label>القيمة</label><input id="cpValue" type="number" min="1"></div>
+          <div class="field"><label>لمن؟</label><select id="cpAudience"><option value="all">أي عميل</option><option value="new">أول طلب بس (عميل جديدة)</option><option value="returning">طلبت قبل هكذا (عميل راجعة)</option></select></div>
+          <div class="field"><label>استخدام لكل عميل (نفس الحساب/الموبايل/العنوان بيتحسبوا شخص واحد)</label><input id="cpPer" type="number" min="0" value="1"><span class="tag">0 = من غير حد</span></div>
+          <div class="field"><label>إجمالي عدد الاستخدامات (فاضي = من غير حد)</label><input id="cpMaxUses" type="number" min="1"></div>
+          <div class="field"><label>أقل قيمة طلب (ج.م) — 0 = أي طلب</label><input id="cpMinOrder" type="number" min="0" step="50"></div>
+          <div class="field"><label>أقصى خصم للطلب (ج.م) — فاضي = من غير سقف</label><input id="cpMaxDisc" type="number" min="0" step="10"></div>
+          <div class="field"><label>تاريخ الانتهاء (فاضي = من غير انتهاء)</label><input id="cpExpiry" type="date"></div>
+          <div class="field"><label>ملاحظة ليك (مين المفروض ياخده وليه)</label><input id="cpNote" maxlength="200" placeholder="مثال: لعميلات جروب الفيسبوك"></div>
+          <div class="field" style="align-self:end"><button class="btn" id="cpAdd">إضافة الكوبون</button></div>
+        </div>
+      </div>
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">لعبة الهيرو: كود خصم 20% يدوي</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">اللعبة تمنح كود 20% بالصدفة لواحد من كل 50 فائز. من هنا يمكنكم تطلع كود 20% لعميلة معينة (استخدام واحد، 14 يوم) وتبعتهولها.</p>
+        <div style="display:flex;gap:var(--sp-8);flex-wrap:wrap;align-items:end"><div class="field" style="margin:0;flex:1;min-width:12rem"><label>ملاحظة (اسم العميلة أو رقمها)</label><input id="gmNote" maxlength="120"></div><button class="btn" id="gmGo">إصدار كود 20%</button></div>
+        <div id="gmOut" class="tag" style="margin-top:var(--sp-8)"></div>
+      </div>
+      <div class="glass oscroll" style="padding:var(--sp-10) var(--sp-14);margin-bottom:var(--sp-12)"><table class="tbl" id="couponsTbl"></table></div>
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);display:none" id="redPanel">
+        <h3 style="font-size:var(--fs-15);margin-bottom:var(--sp-8)">مين استخدم الكوبون: <b id="redCode"></b></h3>
+        <div class="oscroll"><table class="tbl" id="redTbl"></table></div>
+      </div>
+    </section>
+
+    <section id="tab-payments" style="display:none">
+      <h2 style="font-size:var(--fs-lg);margin-bottom:var(--sp-10)">طرق الدفع</h2>
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">الدفع عند الاستلام</h3>
+        <p class="tag">مفعّل دائمًا. العميل يدفع لمندوب الشحن عند وصول الطلب.</p>
+      </div>
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">الدفع أونلاين بالكارت (XPay)</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">لما يتفعّل، العملاء يقدروا يدفعوا بالكارت من صفحة الطلب، والطلب بيتعلّم «اتدفع» تلقائي بعد نجاح الدفع. الكاش عند الاستلام بيفضل متاح. الخيار مش هيظهر للعملاء غير لما مفاتيح XPay تتضاف على السيرفر.</p>
+        <label style="display:flex;gap:var(--sp-8);align-items:center;margin-bottom:var(--sp-10)"><input type="checkbox" id="xpEnabled"> تفعيل الدفع أونلاين بالكارت</label>
+        <button class="btn" id="xpSave">حفظ</button>
+        <div class="tag" id="xpStatus" style="margin-top:var(--sp-8)"></div>
+      </div>
+      <div class="glass" id="prCard" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">قواعد الدفع</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">تحدد أي طرق دفع تتاح لكل طلب. مفيش قواعد مفعّلة = كل الطرق متاحة زي الآن. لو أكتر من قاعدة اتطبقت، الطريقة لازم تكون مسموحة في كلهم. الشروط جوه القاعدة الواحدة كلها لازم تتحقق.</p>
+        <div id="prList"></div>
+        <div style="display:flex;gap:var(--sp-8);flex-wrap:wrap;margin-top:var(--sp-10)">
+          <button class="btn ghost" type="button" id="prAdd">+ قاعدة جديدة</button>
+          <button class="btn ghost" type="button" id="prTplCard">+ قاعدة: منتجات «card-only» بالكارت/فوري فقط</button>
+          <button class="btn ghost" type="button" id="prTplPin">+ قاعدة: الدبوس بعيد عن المحافظة</button>
+          <button class="btn" type="button" id="prSave">حفظ القواعد</button>
+        </div>
+        <div class="tag" id="prStatus" style="margin-top:var(--sp-8)"></div>
+      </div>
+      <div class="glass" id="ipCard" style="display:none;padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">الدفع بإنستاباي (InstaPay)</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">لما تشغّلها، يقدر العميل يختار الدفع بإنستاباي في صفحة الطلب، والطلب يفضل «في انتظار الدفع» لحد ما تأكدي استلام المبلغ من تطبيق البنك — مش من سكرين شوت.</p>
+        <div class="field"><label>عنوان IPA</label><input id="ipAddr" style="direction:ltr" placeholder="name@instapay"></div>
+        <div class="field"><label>لينك الدفع من تطبيق إنستاباي (اختياري)</label><input id="ipLink" style="direction:ltr" placeholder="https://ipn.eg/S/..."><div class="tag" style="margin-top:var(--sp-4)">من التطبيق: اطلبي فلوس (Request Money) → شاركي لينك الدفع والصقيه هنا. الرابط بيفتح التطبيق عند العميل بياناتك متملية (المبلغ بتكتبه بنفسها — عشان هكذا أزرار النسخ فضلت).</div></div>
+        <label style="display:flex;gap:var(--sp-8);align-items:center;margin-bottom:var(--sp-10)"><input type="checkbox" id="ipEnabled"> تفعيل خيار إنستاباي للعملاء</label>
+        <button class="btn" id="ipSave">حفظ إعدادات إنستاباي</button>
+        <div class="tag" id="ipStatus" style="margin-top:var(--sp-8)"></div>
+      </div>
+    </section>
+
+    <section id="tab-banners" style="display:none">
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-4)">إضافة بنر للصفحة الرئيسية</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">البنرات بتتعرض في أعلى الصفحة الرئيسية وتلف لوحدها كل ٥ ثواني. مثال: صورة عرض + عنوان "خصم ٢٠٪ على العبايات" + زر "تسوّقي" رايح لـ shop.html?cat=حريمي</p>
+        <div class="pform">
+          <div class="field full"><label>صورة البنر (عرضية، مقاس مقترح 1200×630)</label><input id="bnImg" type="file" accept="image/*"></div>
+          <div class="field full"><label>صورة موبايل (اختياري — لو فاضية هنستخدم الأساسية)</label><input id="bnImgM" type="file" accept="image/*"></div>
+          <div class="field"><label>العنوان</label><input id="bnHead" placeholder="خصم ٢٠٪ على العبايات"></div>
+          <div class="field"><label>نص صغير تحته (اختياري)</label><input id="bnSub" placeholder="لحد يوم الجمعة"></div>
+          <div class="field"><label>نص الزر</label><input id="bnBtn" placeholder="تسوّقي الآن"></div>
+          <div class="field"><label>رابط الزر</label><input id="bnLink" placeholder="shop.html?cat=حريمي" style="direction:ltr"></div>
+          <div class="field"><label>يبدأ (اختياري)</label><input id="bnStart" type="datetime-local"></div>
+          <div class="field"><label>ينتهي (اختياري)</label><input id="bnEnd" type="datetime-local"></div>
+          <div class="field"><label>الترتيب (الأصغر يظهر الأول)</label><input id="bnSort" type="number" value="0"></div>
+          <div class="field full"><button class="btn" id="bnAdd">إضافة البنر</button></div>
+        </div>
+      </div>
+      <div id="bnList"></div>
+    </section>
+
+    <section id="tab-shipping" style="display:none">
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">أسعار الشحن حسب المحافظة (ج.م)</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">الأسعار دي بتظهر للعميل في صفحة الطلب وبتتحسب في الإجمالي. ولما تقفل محافظة (تشيل علامة «التوصيل مفتوح») العميل مش ستتمكنون من تطلب منها وهتشوف رسالة إن التوصيل لسه مش متاح عندها.</p>
+        <div class="ship-grid" id="shipGrid"></div>
+        <h3 style="font-size:var(--fs-15);margin:var(--sp-16) 0 var(--sp-6)">مدة التوصيل المتوقعة (أيام عمل — الجمعة والسبت مش بيتحسبوا)</h3>
+        <p class="tag" style="margin-bottom:var(--sp-8)">بتظهر للعميل على صفحة المنتج وفي ملخص الطلب كتواريخ ("يوصلك من … لـ …").</p>
+        <div style="display:flex;gap:var(--sp-10);flex-wrap:wrap">
+          <div class="field" style="min-width:var(--size-140)"><label>من (أيام عمل)</label><input id="shipDelMin" type="number" min="0" max="30" step="1" value="2"></div>
+          <div class="field" style="min-width:var(--size-140)"><label>لـ (أيام عمل)</label><input id="shipDelMax" type="number" min="1" max="30" step="1" value="5"></div>
+        </div>
+        <button class="btn" id="shipSave" style="margin-top:var(--sp-12)">حفظ إعدادات الشحن</button>
+      </div>
+    </section>
+
+    <section id="tab-expenses" style="display:none">
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--sp-8)">
+          <h3 style="font-size:var(--fs-md)">الملخص المالي للشهر</h3>
+          <button class="btn ghost" id="closeMonthBtn" style="font-size:var(--fs-12p5);padding:var(--sp-6) var(--sp-14);min-height:var(--size-34)">🔒 قفل الشهر</button>
+        </div>
+        <div id="finDash"><div class="tag">بيحمّل…</div></div>
+        <details style="margin-top:var(--sp-10)">
+          <summary style="cursor:pointer;font-size:var(--fs-13);color:var(--bur);font-weight:var(--fw-semibold)">إزاي بتحسب الأرقام دي؟ (شرح المعادلات)</summary>
+          <div style="font-size:var(--fs-13);margin-top:var(--sp-8);line-height:var(--lh-1p9)">
+            <b>إيراد المنتجات</b> = مجموع أسعار المنتجات في الطلبات المتوصّلة — من غير الشحن خالص.<br>
+            <b>الشحن المحصّل</b> = الذي العميل دفعته للشحن — بيتعرض لوحده ومش بيتحسب إيراد.<br>
+            <b>تكلفة الوصول (Landed)</b> = سعر شراء القطعة + مصاريفها المباشرة.<br>
+            <b>المصروفات الموزعة</b> = مصروفات الشهر مقسومة على الطلبات/القطع/الإيراد حسب طريقة كل فئة — كل مصروف بيتوزع مرة واحدة بس.<br>
+            <b>التكلفة الكاملة للقطعة</b> = تكلفة الوصول + نصيبها من المصروفات الموزعة.<br>
+            <b>مجمل الربح</b> = إيراد المنتجات − تكلفة الوصول.<br>
+            <b>صافي الربح</b> = إيراد المنتجات − تكلفة الوصول − المصروفات الموزعة.<br>
+            <b>السعر المقترح بالمارك أب</b> = التكلفة الكاملة × (1 + النسبة) — الربح محسوب على التكلفة.<br>
+            <b>السعر المقترح بالمارجن</b> = التكلفة الكاملة ÷ (1 − النسبة) — الربح محسوب على السعر.<br>
+            <b>قفل الشهر</b> = بيثبّت أرقام كل طلب متوصّل في الشهر — بعد القفل الأرقام التاريخية مش بتتغير حتى لو الأسعار أو المصروفات اتعدلت.
+          </div>
+        </details>
+      </div>
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">إضافة مصروف</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">سجّل أي مصروف على البيزنس مرة واحدة — المتجر بيحوّله تلقائيًا لمعدل شهري عشان الحسابات.</p>
+        <div class="pform">
+          <div class="field"><label>اسم المصروف *</label><input id="exName" placeholder="إيجار المحل"></div>
+          <div class="field"><label>الفئة</label><select id="exCat"></select></div>
+          <div class="field"><label>المبلغ (ج.م) *</label><input id="exAmount" type="number" min="0" step="0.01"></div>
+          <div class="field"><label>التكرار</label><select id="exFreq"><option value="monthly">شهري</option><option value="one_time">مرة واحدة</option><option value="daily">يومي</option><option value="weekly">أسبوعي</option><option value="yearly">سنوي</option></select></div>
+          <div class="field"><label>النوع</label><select id="exKind"><option value="fixed">ثابت (مش مرتبط بالمبيعات)</option><option value="variable">متغير (مرتبط بالمبيعات)</option></select></div>
+          <div class="field"><label>تاريخ البداية</label><input id="exStart" type="date"></div>
+          <div class="field"><label>تاريخ النهاية (اختياري)</label><input id="exEnd" type="date"></div>
+          <div class="field full"><label>ملاحظات (اختياري)</label><input id="exNotes"></div>
+          <div class="field full"><button class="btn" id="exAdd">إضافة المصروف</button></div>
+        </div>
+      </div>
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)" id="exTotals"></div>
+      <div class="glass oscroll" style="padding:var(--sp-10) var(--sp-14);margin-bottom:var(--sp-12)"><table class="tbl" id="exTbl"></table></div>
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">توزيع المصروفات على طلبات الشهر</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">التوزيع بيحسب على الطلبات الذي اتوصّلت بس (فعلي مش توقع). الإيراد = سعر المنتجات بس من غير الشحن. كل مصروف بيتوزع بطريقة واحدة مرة واحدة بس.</p>
+        <div style="display:flex;gap:var(--sp-8);align-items:center;margin-bottom:var(--sp-10)">
+          <input id="exAllocMonth" type="month" style="padding:var(--sp-8) var(--sp-12);font-size:var(--fs-13)">
+          <button class="btn ghost" id="exAllocLoad" style="font-size:var(--fs-13);padding:var(--sp-8) var(--sp-14)">احسب التوزيع</button>
+        </div>
+        <div id="exAllocOut"></div>
+      </div>
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">تكلفة المنتجات والسعر المقترح</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">تكلفة الوصول = شراء + مصاريف مباشرة. الكاملة = الوصول + نصيب القطعة من مصروفات الشهر. السعر المقترح بيتساب بطريقتين: مارك أب (على التكلفة) ومارجن (على السعر).</p>
+        <div style="overflow-x:auto" id="costsTblWrap"><div class="tag">بيحمّل…</div></div>
+      </div>
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">التوقع مقابل الفعلي (شهري)</h3>
+        <div style="display:flex;gap:var(--sp-8);flex-wrap:wrap;align-items:end;margin-bottom:var(--sp-10)">
+          <div class="field" style="margin:0"><label>طلبات مستهدفة</label><input id="fcOrders" type="number" min="0" style="padding:var(--sp-8) var(--sp-10);width:var(--size-110)"></div>
+          <div class="field" style="margin:0"><label>قطع مستهدفة</label><input id="fcUnits" type="number" min="0" style="padding:var(--sp-8) var(--sp-10);width:var(--size-110)"></div>
+          <div class="field" style="margin:0"><label>إيراد مستهدف</label><input id="fcRevenue" type="number" min="0" style="padding:var(--sp-8) var(--sp-10);width:var(--size-120)"></div>
+          <button class="btn ghost" id="fcSave" style="font-size:var(--fs-13);padding:var(--sp-8) var(--sp-14)">احفظ التوقع</button>
+        </div>
+        <div id="fcOut"></div>
+      </div>
+      <div class="glass" style="padding:var(--sp-16)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">فئات المصروفات وطريقة توزيعها</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">طريقة التوزيع بتحدد المصروف بيتقسم إزاي على تكلفة المنتجات (مرحلة التوزيع هتشتغل بيها).</p>
+        <div style="display:flex;gap:var(--sp-8);margin-bottom:var(--sp-12);flex-wrap:wrap">
+          <input id="exCatNew" placeholder="فئة جديدة" style="padding:var(--sp-8) var(--sp-12);font-size:var(--fs-13);max-width:var(--size-200)">
+          <button class="btn ghost" id="exCatAdd" style="font-size:var(--fs-13);padding:var(--sp-8) var(--sp-14)">+ فئة</button>
+        </div>
+        <table class="tbl" id="exCatTbl"></table>
+      </div>
+    </section>
+
+    <section id="tab-push" style="display:none">
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-4)">إشعارات التطبيق</h3>
+        <p class="tag" id="pushState">جاري الفحص…</p>
+        <div style="display:grid;gap:var(--sp-8);margin-top:var(--sp-10)">
+          <div class="field" style="margin:0"><label>العنوان (حتى 60 حرف)</label><input id="pushTitle" maxlength="60"></div>
+          <div class="field" style="margin:0"><label>النص (حتى 200 حرف)</label><textarea id="pushBody" maxlength="200" rows="3"></textarea></div>
+          <div class="field" style="margin:0"><label>رابط يفتح عند الضغط (اختياري، يبدأ بـ https://)</label><input id="pushUrl" dir="ltr" placeholder="https://"></div>
+          <div style="display:flex;gap:var(--sp-8);flex-wrap:wrap"><button class="btn ghost" id="pushTest">اختبار بدون إرسال</button><button class="btn" id="pushSend">إرسال لكل مستخدمي التطبيق</button></div>
+          <p class="tag">الإشعار بيوصل لكل الذي نزّلوا التطبيق وفعّلوا الإشعارات. مفيش حد بيشوفه قبل ما تضغط إرسال.</p>
+        </div>
+      </div>
+      <div id="pushHist"></div>
+    </section>
+    <section id="tab-zones" style="display:none">
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-4)">مناطق مش بنوصل لها</h3>
+        <p class="tag">عرّف منطقة بنقطة على الخريطة + نصف قطر بالكيلو، و/أو بكلمات في العنوان (زي: شبرا، شبرا الخيمة). لكل منطقة اختار: <b>منع الطلب</b> (العميل تشوف رسالة مهذبة إننا لسه مش بنوصل) أو <b>قبول مع تنبيه</b> (الطلب يدخل ويتعلّم للمراجعة).</p>
+        <div style="display:grid;gap:var(--sp-8);margin-top:var(--sp-10)">
+          <div class="field" style="margin:0"><label>اسم المنطقة</label><input id="znName" placeholder="مثلًا: شبرا"></div>
+          <div class="field" style="margin:0"><label>كلمات في العنوان (بفاصلة)</label><input id="znKw" placeholder="شبرا, شبرا مصر, الخلفاوي"></div>
+          <div class="field" style="margin:0"><label>لصق لينك جوجل ماب أو إحداثيات (30.08,31.24)</label><input id="znPaste" dir="ltr" placeholder="https://maps.google.com/?q=30.08,31.24"></div>
+          <div style="display:flex;gap:var(--sp-8)">
+            <div class="field" style="margin:0;flex:1"><label>خط العرض</label><input id="znLat" dir="ltr" inputmode="decimal"></div>
+            <div class="field" style="margin:0;flex:1"><label>خط الطول</label><input id="znLng" dir="ltr" inputmode="decimal"></div>
+            <div class="field" style="margin:0;flex:1"><label>نصف القطر (كم)</label><input id="znR" dir="ltr" inputmode="decimal" placeholder="3"></div>
+          </div>
+          <div class="field" style="margin:0"><label>لو الطلب جوّه المنطقة</label><select id="znAct"><option value="block">منع الطلب</option><option value="flag">قبول مع تنبيه للمراجعة</option></select></div>
+          <button class="btn" id="znAdd">إضافة المنطقة</button>
+        </div>
+      </div>
+      <div id="znList"></div>
+    </section>
+
+    <section id="tab-aff" style="display:none">
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-4)">المسوّقين</h3>
+        <p class="tag">العمولة بتتحسب على سعر المنتجات بعد الخصم (من غير الشحن) وبتتعتمد لما الطلب يتسلّم. الإلغاء والمرتجع بيلغوها.</p>
+        <div style="display:flex;gap:var(--sp-8);flex-wrap:wrap;align-items:end;margin-top:var(--sp-10)">
+          <label class="tag" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="affOn"> تشغيل المسوّقين</label>
+          <div class="field" style="margin:0"><label>النسبة الافتراضية %</label><input type="number" id="affRate" min="0" max="50" step="0.5" style="max-width:110px"></div>
+          <button class="btn" id="affRateSave">حفظ</button>
+          <div class="field" style="margin:0"><label>الحالة</label><select id="affSt"><option value="">الكل</option><option value="pending">قيد المراجعة</option><option value="active">مفعّل</option><option value="paused">متوقف</option><option value="banned">موقوف</option></select></div>
+        </div>
+      </div>
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12);overflow-x:auto"><table class="tbl" id="affTbl"></table></div>
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)" id="affLedger"></div>
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);overflow-x:auto"><h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-4)">دفع العمولات</h3><div id="affPay"></div></div>
+    </section>
+
+    <section id="tab-activity" style="display:none">
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-4)">سجل النشاط</h3>
+        <p class="tag">كل الذي بيحصل في لوحة الإدارة: مين عمل إيه وإمتى (بدون أي كلمات سر أو بيانات سرية). الوقت بتوقيت القاهرة.</p>
+        <div style="display:flex;gap:var(--sp-8);flex-wrap:wrap;margin-top:var(--sp-10);align-items:end">
+          <div class="field" style="margin:0"><label>المستخدم</label><select id="actUser"><option value="">الكل</option></select></div>
+          <div class="field" style="margin:0"><label>النوع</label><select id="actKind"><option value="">الكل</option></select></div>
+          <div class="field" style="margin:0"><label>من</label><input type="date" id="actFrom"></div>
+          <div class="field" style="margin:0"><label>إلى</label><input type="date" id="actTo"></div>
+          <div class="field" style="margin:0"><label>بحث</label><input id="actQ" placeholder="اسم منتج / رقم طلب"></div>
+          <button class="btn" id="actApply" style="min-height:var(--size-38)">عرض</button>
+          <button class="btn ghost" id="actExport" style="min-height:var(--size-38)">تصدير (Excel/CSV)</button>
+        </div>
+      </div>
+      <div class="glass oscroll" style="padding:var(--sp-10) var(--sp-14)"><table class="tbl" id="actTbl"></table></div>
+      <div id="actPager" class="pager"></div>
+    </section>
+
+    <section id="tab-staff" style="display:none">
+      <div class="glass" id="tfaCard" style="padding:var(--sp-16);margin-bottom:var(--sp-14)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">🔐 التحقق بخطوتين (٢FA)</h3>
+        <div id="tfaBody" style="font-size:var(--fs-13p5);color:var(--mute)">جاري التحميل…</div>
+      </div>
+      <div class="glass" style="padding:var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-6)">إضافة مستخدم</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">كل شخص ليه اسم مستخدم وكلمة سر لوحده. كلمة السر بتتكتب هنا مرة واحدة وتتشارك مع صاحبها — متتبعتش في الشات. المخزن بيحفظها مشفّرة. يمكنكم تعيد تعيين كلمة سر أي مستخدم أو توقفه من الجدول تحت.</p>
+        <div class="pform">
+          <div class="field"><label>اسم المستخدم (إنجليزي، من غير مسافات)</label><input id="stUser" placeholder="mariam1" style="direction:ltr"></div>
+          <div class="field"><label>الدور</label><select id="stRole"><option value="products">منتجات (إضافة وتعديل المنتجات)</option><option value="orders">طلبات (متابعة الطلبات والعملاء)</option><option value="vendor">تاجر (يرفع منتجاته بس وتستنى موافقتك)</option><option value="owner">مالك (كل الصلاحيات)</option></select></div>
+          <div class="field"><label>اسم المحل (للتاجر — يظهر لك في الطلبات والموافقات)</label><input id="stShop" placeholder="مثال: محل أناقة"></div>
+          <div class="field"><label>عمولة باندا كيدز % (للتاجر — لو سِبتها فاضية بتحسب 15%)</label><input id="stComm" type="number" min="0" max="90" step="0.5" placeholder="15" style="direction:ltr"></div>
+          <div class="field full"><label>كلمة السر (٨ حروف على الأقل)</label><input id="stPass" type="text" autocomplete="off" style="direction:ltr"></div>
+          <div class="field full"><button class="btn" id="stAdd">إضافة المستخدم</button></div>
+        </div>
+      </div>
+      <div class="glass oscroll" style="padding:var(--sp-10) var(--sp-14)"><table class="tbl" id="staffTbl"></table></div>
+    </section>
+
+    <section id="tab-cats" style="display:none">
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-8)">أقسام المتجر</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">الأقسام دي بتظهر في صفحة الأقسام والقايمة الجانبية وقايمة الموبايل. يمكنكم تضيف قسم رئيسي أو فرعي، تعيد التسمية، تخفي (من غير مسح)، وترتب بالأسهم.</p>
+        <div class="pform" style="align-items:end">
+          <div class="field" style="flex:1"><label>قسم رئيسي جديد</label><input id="ctNewMain" placeholder="مثال: رجالي"></div>
+          <div class="field"><button class="btn" id="ctAddMain">إضافة قسم</button></div>
+        </div>
+      </div>
+      <div id="ctList"></div>
+    </section>
+    <section id="tab-theme" style="display:none">
+      <div class="glass">
+        <h3>المظهر</h3>
+        <p class="tag">غيّر الألوان والخطوط والزوايا والمسافات والظلال. التغيير يظهر هنا فوراً، وبعد «حفظ» بيطبق على المتجر والأدمن خلال حوالي 30 ثانية من غير نشر. «رجوع للأساسي» بيرجع كل حاجة للقيم الأصلية.</p>
+        <div class="adm-tools" style="margin-top:var(--s3)"><button class="btn" id="thSave">حفظ</button><button class="btn ghost" id="thReset">رجوع للأساسي</button><button class="btn ghost" id="thDiscard">تراجع عن التغييرات</button></div>
+      </div>
+      <div id="thBody"></div>
+    </section>
+    <section id="tab-logo" style="display:none">
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-8)">لوجو المتجر</h3>
+        <p class="tag" style="margin-bottom:var(--sp-6)">ارفع لوجو جديد وهيتقص ويتظبط حجمه تلقائيًا ويظهر في كل صفحات المتجر على طول (الصور بيتخزن عندنا، وكل رفع ليها عنوان جديد فمفيش مشكلة كاش).</p>
+        <p class="tag" style="margin-bottom:var(--sp-10)">أفضل نتيجة: PNG بخلفية شفافة. زر «رجوع للأساسي» بيرجع اللوجو الأصلي بتاع المتجر.</p>
+      </div>
+      <div id="lgSlots"></div>
+    </section>
+    <section id="tab-inventory" style="display:none">
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-4)">المخزون والطلبات المعلّقة</h3>
+        <p class="tag">المخزون بينقص لما الطلب يتسلّم بس. "معلّق" = قطع محجوزة في طلبات لسه ماتسلمتش. لو المعلّق أكتر من المخزون، الرقم بيبقى أحمر — ممكن تبيعي أكتر من الموجود.</p>
+      </div>
+      <div id="invWarn"></div>
+      <div class="glass oscroll" style="padding:var(--sp-10) var(--sp-14)"><table class="tbl" id="invTbl"></table></div>
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-top:var(--sp-12);display:none" id="invMovesBox">
+        <h3 style="font-size:var(--fs-15);margin-bottom:var(--sp-8)" id="invMovesTitle"></h3>
+        <div id="invMoves"></div>
+      </div>
+    </section>
+
+    <section id="tab-ximport" style="display:none">
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-8)">استيراد المنتجات من Excel</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">حمّلوا القالب، واملؤوه، ثم ارفعوه هنا. تظهر لكم معاينة بعدد الجديد والتحديث والأخطاء قبل أي حفظ. المنتجات الجديدة تُحفظ كمسودات مخفية. الكود (SKU) الموجود يُحدَّث ولا يتكرر.</p>
+        <a class="btn ghost" href="/panda-products-template.xlsx" download style="margin-bottom:var(--sp-10);display:inline-flex">تحميل القالب (.xlsx)</a>
+        <div class="field"><label>ملف Excel (.xlsx)</label><input type="file" id="xiFile" accept=".xlsx"></div>
+        <div class="field"><label>ملف zip للصور (اختياري). سمّوا الصورة باسم الكود: P-3001.jpg والإضافية P-3001-2.jpg</label><input type="file" id="xiZip" accept=".zip"></div>
+        <button class="btn" id="xiCheck" style="width:100%">فحص الملف ومعاينة</button>
+        <div class="tag" id="xiMsg" style="margin-top:var(--sp-8);min-height:var(--size-16)"></div>
+      </div>
+      <div class="glass" id="xiPrev" style="display:none;padding:var(--sp-14) var(--sp-16)">
+        <div id="xiSum"></div>
+        <div id="xiList" style="margin:var(--sp-10) 0"></div>
+        <button class="btn" id="xiGo" style="width:100%">تأكيد الحفظ</button>
+      </div>
+    </section>
+    <section id="tab-bulk" style="display:none">
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-8)">سحب صور من تليجرام</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">ابعت صور المنتجات للبوت <b>بوت تلجرام المتجر</b> على الخاص (أو في جروب البوت أدمن فيه)، وبعدين دوس الزرار هنا. كل صورة (أو ألبوم) بتتحول لمسودة منتج في تاب <b>الموافقات</b> — الاسم من أول سطر في الكابشن، والسعر لو مكتوب فيه. الصور الذي اتسحبت قبل هكذا مش بتتكرر.</p>
+        <div style="display:flex;gap:var(--sp-10);align-items:center;flex-wrap:wrap">
+          <button class="btn ghost" id="tgPull">اسحب الجديد من تليجرام</button>
+          <span class="tag" id="tgMsg"></span>
+        </div>
+      </div>
+      <div class="glass" style="padding:var(--sp-14) var(--sp-16);margin-bottom:var(--sp-12)">
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-8)">استيراد منتجات من Excel</h3>
+        <p class="tag" style="margin-bottom:var(--sp-10)">ارفع ملف الإكسل الجاهز (قالب باندا كيدز): كل صف = منتج، والصور بتتسحب من الروابط وتتخزن عندنا تلقائيًا. الاستيراد بيضيف منتجات جديدة بس (مش بيعدل الموجود).</p>
+        <div style="display:flex;gap:var(--sp-10);align-items:center;flex-wrap:wrap;margin:0 0 var(--sp-18)">
+          <input type="file" id="impFile" accept=".xlsx" style="max-width:var(--size-280)">
+          <span class="tag" id="impMsg"></span>
+        </div>
+        <h3 style="font-size:var(--fs-md);margin-bottom:var(--sp-8)">إضافة منتجات بالجملة</h3>
+        <p class="tag" style="margin-bottom:var(--sp-6)">الطريقة ببساطة: <b>١)</b> اختار صور المنتجات. <b>٢)</b> كل صورة بتطلع كارت لوحدها تحت — اكتبوا عليه الاسم والسعر وأي تفاصيل. <b>٣)</b> لو عندك كذا صورة لنفس المنتج، علّم عليهم بعلامة ✓ ودوس "جمّع المختار". <b>٤)</b> دوس "حفظ الكل".</p>
+        <p class="tag" style="margin-bottom:var(--sp-12)">مثال: صورة اسمها <b>فستان-احمر.jpg</b> هتطلع كارت، تكتب عليه "فستان أحمر" وسعر ٤٥٠ — وخلاص.</p>
+        <div class="pform">
+          <div class="field full"><label>١. اختار الصور (يمكنكم تختار كذا صورة مع بعض)</label><input id="bkPhotos" type="file" accept="image/*" multiple></div>
+          <div class="field full"><label>٢. ملف CSV (اختياري مش لازم): لو عندك ملف بيانات، لازم يكون فيه عمود <b>filename</b> فيه اسم ملف الصورة بالظبط (زي: فستان-احمر.jpg) عشان كل صف يروح على الكارت بتاع صورته — مفيش تخمين بالترتيب. <a href="/bulk-template.csv" download>ملف مثال</a></label><input id="bkCsv" type="file" accept=".csv,text/csv"></div>
+        </div>
+        <div class="tag" id="bkHint"></div>
+      </div>
+      <div id="bkReview" style="display:none">
+        <div style="display:flex;gap:var(--sp-8);margin-bottom:var(--sp-10);flex-wrap:wrap">
+          <button class="btn ghost" id="bkMerge" style="display:none">جمّع المختار في منتج واحد</button>
+        </div>
+        <div class="bk-grid" id="bkRows"></div>
+        <div style="display:flex;gap:var(--sp-10);align-items:center;margin-top:var(--sp-12);flex-wrap:wrap">
+          <button class="btn" id="bkSave" style="flex:1;min-width:var(--size-180)">حفظ الكل</button>
+          <span class="tag" id="bkProg"></span>
+        </div>
+      </div>
+    </section>
+      </div>
+   </div>
+  </div>
+
+  <nav class="adm-bottom" id="admBottom" style="display:none"></nav>
+  <div class="adm-sheet-bg" id="admSheetBg" style="display:none"></div>
+  <div class="adm-sheet glass" id="admSheet" style="display:none"></div>
+</main>
+
+<script defer src="assets/js/common.js?v=20261127v3"></script>
+<script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script defer src="assets/js/admin.js?v=20261129p15"></script>
+<script defer src="assets/js/ximport.js?v=20261129x1"></script>
+<script defer src="assets/js/o360.js?v=20261129h"></script>
+<script defer src="assets/js/dash.js?v=20261129a"></script>
+<script defer src="assets/js/roles.js?v=20261209p1"></script>
+<script defer src="assets/js/gm.js?v=1"></script>
+</body>
+</html>
