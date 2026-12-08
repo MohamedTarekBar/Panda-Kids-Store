@@ -5,7 +5,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeD1 } from './d1.mjs';
-import { demandOf, stockFitWhere } from '../deploy/stock-fix/functions/api/_stockfit.js';
+const SF = process.env.STOCKFIT || '../deploy/stock-fix/functions/api/_stockfit.js';
+const { demandOf, stockFitWhere } = await import(SF);
 
 // exactly the column list production writes, in its order
 const COLS = 'code,customer_name,phone,governorate,address,notes,subtotal,shipping_fee,discount,coupon,total,lat,lng,address_type,delivery_window,customer_id,address_id,payment_method,payment_status,device_id,flag,recipient_name,alt_phone,delivery_note,idem_key';
@@ -72,4 +73,23 @@ test('the unique idem_key index still rejects a replay, so the endpoint fallback
   console.log(`  replay: ${threw ? 'rejected by the unique index, the endpoint looks up the first order' : 'accepted (wrong)'}`);
   assert.ok(threw && /UNIQUE|constraint/i.test(String(threw.message)));
   assert.equal(e.db.prepare('SELECT COUNT(*) AS n FROM orders').get().n, 1);
+});
+
+// The deploy agent's reproduction, exactly: stock 1, two COD orders, both written through the
+// 25-column insert at the same moment. Neither writes status, so both rows are 'new' and neither
+// has paid. That is how production creates a COD order, and the last unit may only be sold once.
+test('two new COD orders for the last unit: one is accepted, and it is the one that holds the unit', async () => {
+  const e = env();
+  e.db.prepare('INSERT INTO products (id,name,stock) VALUES (1,?,1)').run('منتج');
+  const [a, b] = await Promise.all([
+    place(e, ORDER('P-1', 'idem-aaaaaaaaaaaaaaaa1')),
+    place(e, ORDER('P-2', 'idem-aaaaaaaaaaaaaaaa2')),
+  ]);
+  const rows = e.db.prepare('SELECT code, status, payment_method, payment_status, stock_deducted FROM orders').all();
+  const items = e.db.prepare('SELECT COUNT(*) AS n FROM order_items').get().n;
+  const accepted = [a, b].filter((r) => r.ok).length;
+  console.log(`  cod race: accepted ${accepted} of 2, orders ${rows.length}, item rows ${items}, stock 1 | ${rows.map((r) => `${r.code} status=${r.status} pay=${r.payment_method}/${r.payment_status} deducted=${r.stock_deducted}`).join(' | ') || 'none'}`);
+  assert.equal(rows.length, 1, 'two orders were written against a stock of 1');
+  assert.equal(items, 1);
+  assert.equal(accepted, 1);
 });

@@ -1,15 +1,43 @@
 // The availability check as one SQL term, shared by the order endpoint and the race test.
 //
-// Stock is deducted when an order ships (or when an online payment is paid), so every open
-// order HOLDS its quantity: that rule is HOLD_SQL in _hold.js, including the payment window
-// (card 30 min, Fawry until its deadline). A line fits only when
+// A line fits only when
 //
-//   stock IS NULL                                                  (untracked: never blocks)
-//   OR stock - (what every other open order holds) >= qty           (tracked)
+//   stock IS NULL                                                    (untracked: never blocks)
+//   OR stock - (what every other open order reserves) >= qty          (tracked)
 //
-// The term is evaluated by SQLite at the moment of the INSERT, inside the same transaction,
-// which is what makes two simultaneous orders for the last unit resolve to one order.
-import { HOLD_SQL } from './_hold.js';
+// The term is evaluated by SQLite at the moment of the INSERT, inside the same transaction, which
+// is what makes two simultaneous orders for the last unit resolve to one order.
+//
+// RESERVE_SQL is not the same rule as HOLD_SQL in _hold.js, and the difference is the point.
+// HOLD_SQL answers what a confirmed order may deduct later, so it starts from `status IN
+// ('new','confirmed')` and then applies the payment window. At insert time the question is
+// different: has this row already promised a unit to a customer? A row that has not deducted its
+// stock and is not cancelled, returned or expired has, whatever status it was created in.
+//
+// The earlier version of this file asked HOLD_SQL at insert time, and that was wrong: a brand-new
+// COD order is status 'new' with nothing paid, which is exactly how production creates one, and it
+// held nothing. Two simultaneous COD orders both took the last unit, and the guard only started
+// working once someone confirmed the first order by hand. The test file pins that case.
+//
+// The payment window for unpaid online orders is kept: a card order nobody paid stops reserving
+// after its window, a Fawry order until its deadline. COD has no window, because the order itself
+// is the promise. The two window numbers are read from _hold.js when it exports them, so they stay
+// single-sourced, and fall back to the same values if that file is ever changed.
+import * as hold from './_hold.js';
+
+const CARD_HOLD_MIN = hold.CARD_HOLD_MIN ?? 30;
+const FAWRY_HOLD_H = hold.FAWRY_HOLD_H ?? 25;
+
+export const RESERVE_SQL = `COALESCE(o.stock_deducted,0)=0
+  AND COALESCE(o.status,'new') NOT IN ('cancelled','canceled','returned','refunded','expired')
+  AND (
+    o.payment_method IS NULL OR o.payment_method='cod' OR o.payment_status='paid' OR (
+      COALESCE(o.payment_status,'awaiting') NOT IN ('failed','expired') AND (
+        (o.payment_status='pending_fawry' AND ((o.pay_expires_at IS NOT NULL AND julianday(o.pay_expires_at) > julianday('now')) OR (o.pay_expires_at IS NULL AND julianday(o.created_at) + ${FAWRY_HOLD_H}/24.0 > julianday('now'))))
+        OR (COALESCE(o.payment_status,'awaiting')='awaiting' AND julianday(COALESCE(o.pay_expires_at, datetime(o.created_at,'+${CARD_HOLD_MIN} minutes'))) > julianday('now'))
+      )
+    )
+  )`;
 
 /** Total demand per (product, variant): two lines of the same variant have to fit together. */
 export function demandOf(lines) {
@@ -35,7 +63,7 @@ export function stockFitWhere(demand) {
       : '(SELECT stock FROM product_variants WHERE id=?)';
     const stockId = d.vid == null ? d.pid : d.vid;
     const holdSel = `(SELECT COALESCE(SUM(oi.qty),0) FROM order_items oi JOIN orders o ON o.id=oi.order_id
-      WHERE oi.product_id=? AND ${d.vid == null ? 'oi.variant_id IS NULL' : 'oi.variant_id=?'} AND ${HOLD_SQL})`;
+      WHERE oi.product_id=? AND ${d.vid == null ? 'oi.variant_id IS NULL' : 'oi.variant_id=?'} AND ${RESERVE_SQL})`;
     // stockSel appears twice, so its id is bound twice
     const binds = d.vid == null ? [stockId, stockId, d.pid] : [stockId, stockId, d.pid, d.vid];
     return { sql: `(${stockSel} IS NULL OR ${stockSel} - ${holdSel} >= ?)`, binds: [...binds, d.qty] };
@@ -52,7 +80,7 @@ export async function stockShortfall(env, lines) {
       : await env.DB.prepare('SELECT stock FROM product_variants WHERE id=?').bind(vid).first();
     if (!row || row.stock == null) continue;
     const held = await env.DB.prepare(`SELECT COALESCE(SUM(oi.qty),0) AS n FROM order_items oi JOIN orders o ON o.id=oi.order_id
-      WHERE oi.product_id=? AND ${vid == null ? 'oi.variant_id IS NULL' : 'oi.variant_id=?'} AND ${HOLD_SQL}`)
+      WHERE oi.product_id=? AND ${vid == null ? 'oi.variant_id IS NULL' : 'oi.variant_id=?'} AND ${RESERVE_SQL}`)
       .bind(...(vid == null ? [l.product_id] : [l.product_id, vid])).first();
     const left = Number(row.stock) - (Number(held && held.n) || 0);
     if (left < l.qty) return vid == null ? { product: l.name, left: Math.max(0, left) } : { product: l.name, color: l.color, size: l.size, left: Math.max(0, left) };
