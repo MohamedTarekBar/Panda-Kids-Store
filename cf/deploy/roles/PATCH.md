@@ -20,14 +20,14 @@ The four built-in roles are seeded with permissions that reproduce today's acces
 | `functions/api/_perms.js` (new) | Permission registry (9 modules, 29 permissions), the roles/permissions/login-history tables, seeding, `can2()`, and the route → permission map. |
 | `functions/api/_permguard.js` (new) | The gate itself: one cached auth lookup, then allow / record / refuse. |
 | `functions/api/admin/roles.js` (new) | `GET/POST/PATCH/DELETE /api/admin/roles`. |
-| `functions/api/admin/_middleware.js` | One line: `[permGuard, auditedRequest]`. |
+| `functions/api/admin/_middleware.js` | One line: `export const onRequest = [permGuard, noStore];`, with the deployed no-store wrapper kept as a named function. |
 | `functions/api/admin/staff.js` | Any role that exists (built-in or created), and a role change for a person. |
 | `functions/api/admin/login.js` | Writes `login_history` on success and on failure. |
-| `public/assets/js/roles.js` (new) | The screen. Injects its own tab, section and menu entry. |
-| `public/admin.html` | One line: `<script defer src="assets/js/roles.js?v=20261209p1"></script>`. |
 | `functions/api/_util.js` | Unchanged copy, included only so the test can import the real `_perms.js`. |
 
-`admin.js` is not touched.
+Backend only: no `public/assets/js/roles.js`, no admin page. The screen is being rebuilt in React, so nothing here is HTML. `admin.js` is not touched.
+
+The three changed files are cut against the copies on production today (9 December), not against the older snapshot: `_middleware.js` is now the no-store wrapper and no longer imports `_audit.js`; `staff.js` selects `totp_enabled` and has the owner `reset_2fa` path; `login.js` returns `enroll_required` with a ticket when a row has no 2FA yet. Only the lines listed above are added, and `roles.patch` applies to those exact files (dry-run and byte-identical result checked).
 
 ## The endpoint
 
@@ -44,7 +44,7 @@ Guards on the API itself: the owner role cannot be edited or deleted, a built-in
 
 ## What the guard covers
 
-`permGuard` runs on `/api/admin/*` before the audit wrapper, so a refused request costs one cached lookup and nothing else. The map covers orders, leads, requests, tasks, customers, products, inventory, coupons, banners, shipping, zones, reports, exports, staff, roles, settings, backup and activity. Login, password, TOTP, theme and push stay open.
+`permGuard` runs first on `/api/admin/*`, ahead of the no-store middleware, so a refused request costs one cached auth lookup and nothing else. The map covers orders, leads, requests, tasks, customers, products, inventory, coupons, banners, shipping, zones, reports, exports, staff, roles, settings, backup and activity. Login, password, TOTP, theme and push stay open.
 
 Routes with no rule are untouched. Per-record rules that live inside an endpoint (a vendor only seeing their own products, for example) are untouched too: this adds a gate in front, it does not rewrite the checks behind it.
 
@@ -63,22 +63,20 @@ $ node --test cf/roles/test/perms.test.mjs
 # tests 8   # pass 8   # fail 0
 ```
 
-The screen was rendered in a browser and checked at 1240 px and 420 px: the roles list, the permission grid, the new-role form and the staff table all hold, and the "not enforced yet" banner is the first thing on the page.
-
 ## Deploying, in order
 
-1. Copy `_perms.js`, `_permguard.js`, `admin/roles.js`, `public/assets/js/roles.js`.
-2. Replace `admin/_middleware.js`, `admin/staff.js`, `admin/login.js` with the patched versions (the changes are small and marked with comments).
-3. Add the one script line to `admin.html`.
-4. Deploy. Enforcement is off: check the panel works, then open **الصلاحيات**, review the roles, and look at سجل النشاط for `perm_would_block` rows to see what would have been refused.
-5. Switch enforcement on when the log looks right.
+1. Copy `_perms.js`, `_permguard.js`, `admin/roles.js`.
+2. Replace `admin/_middleware.js`, `admin/staff.js`, `admin/login.js` with the versions in `functions/api/admin/`.
+3. Deploy. Enforcement is off: the panel keeps working exactly as it does now, and every attempt that would have been refused lands in سجل النشاط as `perm_would_block`.
+4. Read that log. When it looks right, `PATCH /api/admin/roles` with the body `enforce: 1` starts blocking.
 
 Known limits, stated plainly:
 
 - Permission changes reach a running isolate within 60 s (the cache). A person who is refused mid-session may need a refresh.
+- A sign-in that gets the `enroll_required` ticket (a row with no 2FA yet) returns before the success line is written, so that one attempt is not in `login_history`. One line fixes it if you want it.
 - `login_history` starts empty; "آخر دخول" fills in from the first sign-in after the deploy.
 - Times in that column are UTC, like the activity export.
 
 ## Rollback
 
-Put the original `admin/_middleware.js` back (one line: `export const onRequest = [auditedRequest];`) and redeploy. The guard is gone and the rest is inert: the new tables are additive and nothing reads them.
+Put the production `admin/_middleware.js` back and redeploy: the no-store wrapper as `export async function onRequest(context)`, with no `permGuard` import. Or delete `permGuard` from the array in the deployed file. The guard is gone and the rest is inert: the new tables are additive and nothing reads them.
